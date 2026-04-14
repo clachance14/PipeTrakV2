@@ -32,6 +32,8 @@ export interface DrawingTableProps {
   selectedComponentIds?: Set<string>
   onComponentSelectionChange?: (componentId: string, selected: boolean) => void
   onAddComponent?: (drawingId: string) => void
+  /** Show Budget MH / Earned MH columns — true when the project has a distributed budget. */
+  showManhours?: boolean
 }
 
 export interface DrawingTableHandle {
@@ -70,6 +72,7 @@ export const DrawingTable = forwardRef<DrawingTableHandle, DrawingTableProps>(fu
   selectedComponentIds = new Set(),
   onComponentSelectionChange,
   onAddComponent,
+  showManhours = false,
 }, ref) {
   const parentRef = useRef<HTMLDivElement>(null)
   const prevExpandedIdRef = useRef<string | null>(null)
@@ -192,6 +195,7 @@ export const DrawingTable = forwardRef<DrawingTableHandle, DrawingTableProps>(fu
         selectionMode={selectionMode}
         onSelectAll={onSelectAll}
         isMobile={isMobile}
+        showManhours={showManhours}
       />
 
       {/* Virtualized Content */}
@@ -250,6 +254,7 @@ export const DrawingTable = forwardRef<DrawingTableHandle, DrawingTableProps>(fu
                     isFirstRow={row.data.id === drawings[0]?.id}
                     canEditComponents={canEditComponents}
                     onAddComponent={onAddComponent}
+                    showManhours={showManhours}
                   />
                 </div>
               </div>

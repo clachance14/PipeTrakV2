@@ -172,6 +172,13 @@ export interface DrawingRow {
   completed_components: number
   /** Average percent_complete across all components (0.00 to 100.00) */
   avg_percent_complete: number
+
+  // From get_drawing_manhour_rollup RPC (present only when a budget has been
+  // distributed for the project; 0 for drawings without any budgeted manhours).
+  /** Sum of budgeted_manhours across non-retired components on this drawing. */
+  total_budgeted_manhours: number
+  /** Sum of earned manhours (budgeted * percent_complete / 100) across non-retired components. */
+  total_earned_manhours: number
 }
 
 // ============================================================================

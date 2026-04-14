@@ -2674,6 +2674,14 @@ export type Database = {
       }
       get_current_user_email: { Args: never; Returns: string }
       get_current_user_org_id: { Args: never; Returns: string }
+      get_drawing_manhour_rollup: {
+        Args: { p_project_id: string }
+        Returns: {
+          drawing_id: string
+          total_budgeted_manhours: number
+          total_earned_manhours: number
+        }[]
+      }
       get_field_weld_delta_by_dimension: {
         Args: {
           p_dimension: string

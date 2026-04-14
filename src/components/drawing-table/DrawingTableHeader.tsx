@@ -14,6 +14,8 @@ interface DrawingTableHeaderProps {
   onSelectAll?: () => void
   /** Mobile viewport indicator (≤1024px) */
   isMobile?: boolean
+  /** Show Budgeted / Earned Manhour columns (only when project has a budget) */
+  showManhours?: boolean
 }
 
 /**
@@ -30,6 +32,7 @@ export function DrawingTableHeader({
   allSelected = false,
   onSelectAll,
   isMobile = false,
+  showManhours = false,
 }: DrawingTableHeaderProps) {
   // Helper to get sort info for a field
   const getSortInfo = (field: SortField) => {
@@ -109,6 +112,20 @@ export function DrawingTableHeader({
             sortInfo={getSortInfo('test_package')}
             onSort={handleSort}
           />
+        </div>
+      )}
+
+      {/* Budgeted MH - Desktop only, shown when project has a budget */}
+      {!isMobile && showManhours && (
+        <div className="min-w-[90px] text-right">
+          <span className="text-sm font-semibold text-slate-700">Budget MH</span>
+        </div>
+      )}
+
+      {/* Earned MH - Desktop only, shown when project has a budget */}
+      {!isMobile && showManhours && (
+        <div className="min-w-[90px] text-right">
+          <span className="text-sm font-semibold text-slate-700">Earned MH</span>
         </div>
       )}
 

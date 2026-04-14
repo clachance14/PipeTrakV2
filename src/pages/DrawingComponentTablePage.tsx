@@ -30,7 +30,7 @@ import { useMobileFilterState } from '@/hooks/useMobileFilterState'
 import { advanceDemoTour } from '@/hooks/useDemoTour'
 
 /**
- * Drawing-Centered Component Progress Table Page
+ * Drawing-Centered Drawing Progress Table Page
  *
  * Top-level page component that orchestrates all hooks and renders the table.
  * Features:
@@ -280,6 +280,12 @@ export function DrawingComponentTablePage() {
   // Apply filters and sorting
   const displayDrawings = filterAndSortDrawings(drawings || [])
 
+  // Show manhour columns once any drawing in the project has a distributed budget.
+  const showManhours = useMemo(
+    () => (drawings ?? []).some(d => d.total_budgeted_manhours > 0),
+    [drawings]
+  )
+
   // Handle drawing toggle
   const handleToggleDrawing = useCallback((drawingId: string) => {
     // If clicking the currently expanded drawing, collapse it
@@ -327,7 +333,7 @@ export function DrawingComponentTablePage() {
     return (
       <Layout fixedHeight>
         <div className="flex flex-col h-full overflow-hidden">
-          <h1 className="text-2xl font-bold mb-2 px-2 md:px-4 py-3 md:py-4">Component Progress</h1>
+          <h1 className="text-2xl font-bold mb-2 px-2 md:px-4 py-3 md:py-4">Drawing Progress</h1>
           <div className="flex-1 min-h-0 bg-white rounded-lg shadow overflow-hidden mx-2 md:px-4 mb-4">
             <DrawingTable
               drawings={[]}
@@ -352,7 +358,7 @@ export function DrawingComponentTablePage() {
     return (
       <Layout fixedHeight>
         <div className="flex flex-col h-full overflow-hidden">
-          <h1 className="text-2xl font-bold mb-2 px-2 md:px-4 py-3 md:py-4">Component Progress</h1>
+          <h1 className="text-2xl font-bold mb-2 px-2 md:px-4 py-3 md:py-4">Drawing Progress</h1>
           <div className="flex-1 min-h-0 bg-white rounded-lg shadow overflow-auto mx-2 md:mx-4 mb-4">
             <div className="p-4">
               <DrawingTableError error={error} onRetry={() => refetch()} />
@@ -368,7 +374,7 @@ export function DrawingComponentTablePage() {
     return (
       <Layout fixedHeight>
         <div className="flex flex-col h-full overflow-hidden">
-          <h1 className="text-2xl font-bold mb-2 px-2 md:px-4 py-3 md:py-4">Component Progress</h1>
+          <h1 className="text-2xl font-bold mb-2 px-2 md:px-4 py-3 md:py-4">Drawing Progress</h1>
           <div className="flex-1 min-h-0 bg-white rounded-lg shadow overflow-auto mx-2 md:mx-4 mb-4">
             <div className="p-4">
               <EmptyDrawingsState
@@ -391,7 +397,7 @@ export function DrawingComponentTablePage() {
         <div className="flex-shrink-0 mb-2 px-2 md:px-4 py-3 md:py-4">
           {/* Heading row with toggle button */}
           <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-2 md:gap-4 mb-2">
-            <h1 className="text-lg md:text-2xl font-bold">Component Progress</h1>
+            <h1 className="text-lg md:text-2xl font-bold">Drawing Progress</h1>
 
             {/* Toggle button - inline on desktop */}
             <div className="flex-shrink-0 md:min-w-fit">
@@ -446,6 +452,7 @@ export function DrawingComponentTablePage() {
             selectedComponentIds={selectedComponentIds}
             onComponentSelectionChange={handleComponentSelectionChange}
             onAddComponent={(drawingId) => setAddModalDrawingId(drawingId)}
+            showManhours={showManhours}
           />
         </div>
 

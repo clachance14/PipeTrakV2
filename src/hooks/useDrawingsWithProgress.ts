@@ -62,8 +62,8 @@ export function useDrawingsWithProgress(projectId: string) {
   return useQuery({
     queryKey: ['drawings-with-progress', { project_id: projectId }],
     queryFn: async () => {
-      // Fetch drawings, progress, and spec data in parallel
-      const [drawingsResult, progressResult, specResult] = await Promise.all([
+      // Fetch drawings, progress, spec, and manhour rollup data in parallel
+      const [drawingsResult, progressResult, specResult, manhourResult] = await Promise.all([
         supabase
           .from('drawings')
           .select(`
@@ -83,6 +83,7 @@ export function useDrawingsWithProgress(projectId: string) {
           'get_most_common_spec_per_drawing',
           { p_project_id: projectId }
         ),
+        supabase.rpc('get_drawing_manhour_rollup', { p_project_id: projectId }),
       ])
 
       if (drawingsResult.error) throw drawingsResult.error
@@ -95,6 +96,10 @@ export function useDrawingsWithProgress(projectId: string) {
       if (specResult.error) {
         // If RPC doesn't exist yet, continue without spec data
         console.warn('Could not fetch spec data:', specResult.error)
+      }
+
+      if (manhourResult.error) {
+        console.warn('Could not fetch manhour rollup:', manhourResult.error)
       }
 
       // Create progress lookup map
@@ -111,11 +116,23 @@ export function useDrawingsWithProgress(projectId: string) {
         ])
       )
 
+      // Create manhour rollup lookup map (only drawings with budgeted_manhours > 0 are returned)
+      const manhourMap = new Map<string, { budgeted: number; earned: number }>(
+        (manhourResult.data ?? []).map((row) => [
+          row.drawing_id,
+          {
+            budgeted: Number(row.total_budgeted_manhours) || 0,
+            earned: Number(row.total_earned_manhours) || 0,
+          },
+        ])
+      )
+
       // Merge drawings with progress data and spec data
       const drawings: DrawingRow[] = drawingsData.map((drawing) => {
         const progress = progressMap.get(drawing.id)
         const rawSpec = specMap.get(drawing.id) ?? drawing.spec ?? null
         const spec = normalizeSpec(rawSpec)
+        const manhours = manhourMap.get(drawing.id)
         return {
           id: drawing.id,
           project_id: drawing.project_id,
@@ -137,6 +154,8 @@ export function useDrawingsWithProgress(projectId: string) {
           total_components: progress?.total_components || 0,
           completed_components: progress?.completed_components || 0,
           avg_percent_complete: progress?.avg_percent_complete || 0,
+          total_budgeted_manhours: manhours?.budgeted ?? 0,
+          total_earned_manhours: manhours?.earned ?? 0,
         }
       })
 

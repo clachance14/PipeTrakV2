@@ -30,6 +30,15 @@ export interface DrawingRowProps {
   canEditComponents?: boolean
   /** Called when the "+ Add Component" button is clicked */
   onAddComponent?: (drawingId: string) => void
+  /** Show the Budget MH / Earned MH columns (project has a manhour budget) */
+  showManhours?: boolean
+}
+
+function formatManhours(value: number): string {
+  if (value === 0) return '0'
+  if (value >= 1000) return value.toFixed(0)
+  if (value >= 10) return value.toFixed(1)
+  return value.toFixed(2)
 }
 
 /**
@@ -52,11 +61,18 @@ export function DrawingRow({
   isFirstRow = false,
   canEditComponents,
   onAddComponent,
+  showManhours = false,
 }: DrawingRowProps) {
   const navigate = useNavigate()
 
-  // Desktop: progress percentage
-  const progressSummary = `${Math.round(drawing.avg_percent_complete)}%`
+  // When this drawing has budgeted manhours, progress = earned / budget.
+  // Otherwise fall back to the component-average percent_complete.
+  const hasBudget = drawing.total_budgeted_manhours > 0
+  const manhourPct = hasBudget
+    ? (drawing.total_earned_manhours / drawing.total_budgeted_manhours) * 100
+    : 0
+  const progressPct = hasBudget ? manhourPct : drawing.avg_percent_complete
+  const progressSummary = `${Math.round(progressPct)}%`
   const componentCountText = drawing.total_components === 1 ? '1 item' : `${drawing.total_components} items`
 
   // Mobile: single-line summary "DRAIN-1 · ES-03 · A1 · S1 · TP1 · 100%"
@@ -66,7 +82,7 @@ export function DrawingRow({
     drawing.area?.name || '—',
     drawing.system?.name || '—',
     drawing.test_package?.name || '—',
-    `${Math.round(drawing.avg_percent_complete)}%`
+    `${Math.round(progressPct)}%`
   ].join(' · ')
 
   // Navigate to test package detail page
@@ -251,8 +267,22 @@ export function DrawingRow({
             )}
           </div>
 
-          {/* Progress summary */}
-          <div className="min-w-[80px] text-sm font-semibold text-slate-800 text-right">
+          {/* Budget MH (desktop only, when project has a budget) */}
+          {showManhours && (
+            <div className="min-w-[90px] text-sm text-slate-700 text-right tabular-nums">
+              {hasBudget ? formatManhours(drawing.total_budgeted_manhours) : '—'}
+            </div>
+          )}
+
+          {/* Earned MH (desktop only, when project has a budget) */}
+          {showManhours && (
+            <div className="min-w-[90px] text-sm text-slate-700 text-right tabular-nums">
+              {hasBudget ? formatManhours(drawing.total_earned_manhours) : '—'}
+            </div>
+          )}
+
+          {/* Progress summary (earned/budget when manhours assigned, else avg_percent) */}
+          <div className="min-w-[80px] text-sm font-semibold text-slate-800 text-right tabular-nums">
             {progressSummary}
           </div>
 
