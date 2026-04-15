@@ -172,7 +172,7 @@ describe('WeldPlacementLayer — pointer events', () => {
   beforeEach(() => {
     mockCreateMutate.mockReset();
     mockUpdateMutate.mockReset();
-    useWeldMapToolStore.setState({ isActive: false, hexSize: HEX_SIZE.default, pickedGap: null });
+    useWeldMapToolStore.setState({ tool: 'select', hexSize: HEX_SIZE.default, pickedGap: null });
   });
 
   it('does not capture pointer events when readOnly=true', () => {
@@ -193,7 +193,7 @@ describe('WeldPlacementLayer — pointer events', () => {
   });
 
   it('captures pointer events when readOnly=false AND tool active', () => {
-    useWeldMapToolStore.setState({ isActive: true, hexSize: HEX_SIZE.default, pickedGap: null });
+    useWeldMapToolStore.setState({ tool: 'add-field-weld', hexSize: HEX_SIZE.default, pickedGap: null });
     const { container } = render(
       <WeldPlacementLayer drawingId="d1" projectId="proj1" canvasWidth={1000} canvasHeight={800} readOnly={false} />,
       { wrapper },
@@ -206,11 +206,11 @@ describe('WeldPlacementLayer — create-weld drag', () => {
   beforeEach(() => {
     mockCreateMutate.mockReset();
     mockUpdateMutate.mockReset();
-    useWeldMapToolStore.setState({ isActive: false, hexSize: HEX_SIZE.default, pickedGap: null });
+    useWeldMapToolStore.setState({ tool: 'select', hexSize: HEX_SIZE.default, pickedGap: null });
   });
 
   it('on mouseup, calls create mutation with correct args', () => {
-    useWeldMapToolStore.setState({ isActive: true, hexSize: HEX_SIZE.default, pickedGap: null });
+    useWeldMapToolStore.setState({ tool: 'add-field-weld', hexSize: HEX_SIZE.default, pickedGap: null });
     const { container } = render(
       <WeldPlacementLayer
         drawingId="d1"
@@ -247,7 +247,7 @@ describe('WeldPlacementLayer — create-weld drag', () => {
   });
 
   it('does not fire create mutation when mouseup happens without a prior mousedown (no drag)', () => {
-    useWeldMapToolStore.setState({ isActive: true, hexSize: HEX_SIZE.default, pickedGap: null });
+    useWeldMapToolStore.setState({ tool: 'add-field-weld', hexSize: HEX_SIZE.default, pickedGap: null });
     const { container } = render(
       <WeldPlacementLayer
         drawingId="d1" projectId="proj1" canvasWidth={1000} canvasHeight={800} readOnly={false}
@@ -266,7 +266,7 @@ describe('WeldPlacementLayer — drag-to-reposition', () => {
   beforeEach(() => {
     mockCreateMutate.mockReset();
     mockUpdateMutate.mockReset();
-    useWeldMapToolStore.setState({ isActive: false, hexSize: HEX_SIZE.default, pickedGap: null });
+    useWeldMapToolStore.setState({ tool: 'select', hexSize: HEX_SIZE.default, pickedGap: null });
   });
 
   function setupSvg(container: HTMLElement) {
@@ -329,7 +329,7 @@ describe('WeldPlacementLayer — drag-to-reposition', () => {
   });
 
   it('does NOT fire create mutation when hexagon mousedown (stopPropagation prevents create drag)', () => {
-    useWeldMapToolStore.setState({ isActive: true, hexSize: HEX_SIZE.default, pickedGap: null });
+    useWeldMapToolStore.setState({ tool: 'add-field-weld', hexSize: HEX_SIZE.default, pickedGap: null });
     const { container } = render(
       <WeldPlacementLayer
         drawingId="d1"
@@ -383,7 +383,7 @@ describe('WeldPlacementLayer — popover', () => {
   beforeEach(() => {
     mockCreateMutate.mockReset();
     mockUpdateMutate.mockReset();
-    useWeldMapToolStore.setState({ isActive: false, hexSize: HEX_SIZE.default, pickedGap: null });
+    useWeldMapToolStore.setState({ tool: 'select', hexSize: HEX_SIZE.default, pickedGap: null });
   });
 
   it('renders popover wrappers for each placement when readOnly=false', () => {
@@ -545,7 +545,7 @@ function makeWeld(overrides: Partial<{
 
 describe('WeldPlacementLayer — repair hexagons', () => {
   beforeEach(() => {
-    useWeldMapToolStore.setState({ isActive: false, hexSize: HEX_SIZE.default, pickedGap: null });
+    useWeldMapToolStore.setState({ tool: 'select', hexSize: HEX_SIZE.default, pickedGap: null });
   });
 
   it('renders 3 hexagons for 1 parent + 2 repairs on the same placement', async () => {
@@ -798,7 +798,7 @@ describe('WeldPlacementLayer — computeWeldStatus wiring', () => {
 
 describe('WeldPlacementLayer — welder stencil live data', () => {
   beforeEach(() => {
-    useWeldMapToolStore.setState({ isActive: false, hexSize: HEX_SIZE.default, pickedGap: null });
+    useWeldMapToolStore.setState({ tool: 'select', hexSize: HEX_SIZE.default, pickedGap: null });
   });
 
   it('renders no stencil text when weld has welder: null', async () => {

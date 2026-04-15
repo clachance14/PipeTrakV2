@@ -1,22 +1,22 @@
 import { create } from 'zustand';
 import { HEX_SIZE } from '@/lib/weld-map/constants';
 
+export type WeldMapTool = 'select' | 'pan' | 'add-field-weld';
+
 interface WeldMapToolState {
-  isActive: boolean;
+  tool: WeldMapTool;
   hexSize: number;
   pickedGap: string | null;
-  activate: () => void;
-  deactivate: () => void;
+  setTool: (tool: WeldMapTool) => void;
   setHexSize: (n: number) => void;
   setPickedGap: (n: string | null) => void;
 }
 
 export const useWeldMapToolStore = create<WeldMapToolState>((set) => ({
-  isActive: false,
+  tool: 'select',
   hexSize: HEX_SIZE.default,
   pickedGap: null,
-  activate: () => set({ isActive: true }),
-  deactivate: () => set({ isActive: false, pickedGap: null }),
+  setTool: (tool) => set({ tool }),
   setHexSize: (n) =>
     set({ hexSize: Math.max(HEX_SIZE.min, Math.min(HEX_SIZE.max, n)) }),
   setPickedGap: (n) => set({ pickedGap: n }),

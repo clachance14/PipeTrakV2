@@ -5,28 +5,31 @@ import { HEX_SIZE } from '@/lib/weld-map/constants';
 describe('useWeldMapToolStore', () => {
   beforeEach(() => {
     useWeldMapToolStore.setState({
-      isActive: false, hexSize: HEX_SIZE.default, pickedGap: null,
+      tool: 'select', hexSize: HEX_SIZE.default, pickedGap: null,
     });
   });
 
-  it('initial state', () => {
+  it('initial state has tool=select', () => {
     const s = useWeldMapToolStore.getState();
-    expect(s.isActive).toBe(false);
+    expect(s.tool).toBe('select');
     expect(s.hexSize).toBe(HEX_SIZE.default);
     expect(s.pickedGap).toBeNull();
   });
 
-  it('activate toggles isActive true', () => {
-    useWeldMapToolStore.getState().activate();
-    expect(useWeldMapToolStore.getState().isActive).toBe(true);
+  it('setTool to add-field-weld', () => {
+    useWeldMapToolStore.getState().setTool('add-field-weld');
+    expect(useWeldMapToolStore.getState().tool).toBe('add-field-weld');
   });
 
-  it('deactivate toggles isActive false and clears pickedGap', () => {
-    useWeldMapToolStore.setState({ isActive: true, pickedGap: 'W-042' });
-    useWeldMapToolStore.getState().deactivate();
-    const s = useWeldMapToolStore.getState();
-    expect(s.isActive).toBe(false);
-    expect(s.pickedGap).toBeNull();
+  it('setTool to pan', () => {
+    useWeldMapToolStore.getState().setTool('pan');
+    expect(useWeldMapToolStore.getState().tool).toBe('pan');
+  });
+
+  it('setTool back to select', () => {
+    useWeldMapToolStore.setState({ tool: 'add-field-weld', pickedGap: 'W-042' });
+    useWeldMapToolStore.getState().setTool('select');
+    expect(useWeldMapToolStore.getState().tool).toBe('select');
   });
 
   it('setHexSize clamps above max', () => {

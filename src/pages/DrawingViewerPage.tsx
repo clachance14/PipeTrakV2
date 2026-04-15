@@ -29,6 +29,7 @@ import { useWeldMapPdfExport } from '@/hooks/useWeldMapPdfExport';
 import { PdfCanvas } from '@/components/drawing-viewer/PdfCanvas';
 import { WeldPlacementLayer } from '@/components/weld-map/WeldPlacementLayer';
 import { WeldMapToolPanel } from '@/components/weld-map/WeldMapToolPanel';
+import { WeldMapModeBar } from '@/components/weld-map/WeldMapModeBar';
 import { DrawingComponentSidebar } from '@/components/drawing-viewer/DrawingComponentSidebar';
 import { AddComponentModal } from '@/components/component-metadata/AddComponentModal';
 import type { CreateManualComponentData } from '@/components/component-metadata/AddComponentModal';
@@ -285,7 +286,15 @@ export function DrawingViewerPage() {
       {/* Main content */}
       <div className="flex flex-1 min-h-0">
         {/* PDF Canvas */}
-        <div className="flex-1 relative">
+        <div className="flex-1 flex flex-col min-h-0">
+          {/* WeldMapModeBar — shown above the PDF canvas in Map Welds mode */}
+          {mapWeldsMode && (
+            <WeldMapModeBar
+              placementCount={drawingPlacements.length}
+              onHelp={() => {}}
+            />
+          )}
+          <div className="flex-1 relative">
           {fileLoading && (
             <div className="absolute inset-0 flex items-center justify-center bg-gray-200">
               <Loader2 className="h-6 w-6 text-gray-400 animate-spin" />
@@ -336,6 +345,7 @@ export function DrawingViewerPage() {
               />
             </div>
           )}
+          </div>
         </div>
 
         {/* Component Sidebar — switches with active page/sheet */}

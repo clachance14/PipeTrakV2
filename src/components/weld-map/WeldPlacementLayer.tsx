@@ -138,14 +138,14 @@ export function WeldPlacementLayer({
   const weldsQuery = useFieldWelds({ projectId });
   const createWeld = useCreateFieldWeldWithPlacement();
   const updatePlacement = useUpdatePlacementPosition();
-  const toolActive = useWeldMapToolStore((s) => s.isActive);
+  const tool = useWeldMapToolStore((s) => s.tool);
 
   const svgRef = useRef<SVGSVGElement | null>(null);
   const [drag, setDrag] = useState<CreateDragState>(null);
   const [repositionDrag, setRepositionDrag] = useState<RepositionDragState>(null);
   const [openPopoverId, setOpenPopoverId] = useState<string | null>(null);
 
-  const isInteractive = !readOnly && toolActive;
+  const isInteractive = !readOnly && tool === 'add-field-weld';
 
   const { weldById, repairsByParent } = useMemo(() => {
     const byId = new Map<string, EnrichedFieldWeld>();

@@ -6,24 +6,7 @@ import { HEX_SIZE } from '@/lib/weld-map/constants';
 
 describe('WeldMapToolPanel', () => {
   beforeEach(() => {
-    useWeldMapToolStore.setState({ isActive: false, hexSize: HEX_SIZE.default, pickedGap: null });
-  });
-
-  it('renders "Enable Placement" button when inactive', () => {
-    render(<WeldMapToolPanel projectId="proj1" existingWeldNumbers={[]} />);
-    expect(screen.getByRole('button', { name: /enable placement/i })).toBeInTheDocument();
-  });
-
-  it('toggles store.isActive when the activate button is clicked', () => {
-    render(<WeldMapToolPanel projectId="proj1" existingWeldNumbers={[]} />);
-    fireEvent.click(screen.getByRole('button', { name: /enable placement/i }));
-    expect(useWeldMapToolStore.getState().isActive).toBe(true);
-  });
-
-  it('shows "click PDF" prompt when active', () => {
-    useWeldMapToolStore.setState({ isActive: true, hexSize: HEX_SIZE.default, pickedGap: null });
-    render(<WeldMapToolPanel projectId="proj1" existingWeldNumbers={[]} />);
-    expect(screen.getByText(/click pdf/i)).toBeInTheDocument();
+    useWeldMapToolStore.setState({ tool: 'select', hexSize: HEX_SIZE.default, pickedGap: null });
   });
 
   it('shows next weld number as W-001 when no welds exist', () => {

@@ -11,6 +11,7 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip';
 
+
 interface Props {
   /** Passed through for future export/resequence features (Phase 5/6). */
   _projectId: string;
@@ -31,7 +32,7 @@ type PublicProps = Omit<Props, '_projectId'> & { projectId: string };
  * Parent positions this absolutely; the panel itself renders a compact card.
  */
 export function WeldMapToolPanel({ projectId: _projectId, existingWeldNumbers, onExport, exporting = false }: PublicProps) {
-  const { isActive, hexSize, activate, deactivate, setHexSize } = useWeldMapToolStore();
+  const { hexSize, setHexSize } = useWeldMapToolStore();
 
   const nextWeldNumber = findNextWeldNumber(existingWeldNumbers);
 
@@ -39,15 +40,6 @@ export function WeldMapToolPanel({ projectId: _projectId, existingWeldNumbers, o
     <TooltipProvider>
       <Card className="w-64 shadow-lg">
         <CardContent className="flex flex-col gap-3 p-4">
-          {/* Placement toggle */}
-          <Button
-            variant={isActive ? 'default' : 'outline'}
-            className="w-full min-h-[44px] text-left justify-start"
-            onClick={isActive ? deactivate : activate}
-          >
-            {isActive ? 'Placing (click PDF to add weld)' : 'Enable Placement'}
-          </Button>
-
           {/* Next weld number */}
           <div className="flex items-center justify-between text-sm text-gray-600">
             <span>Next weld</span>
