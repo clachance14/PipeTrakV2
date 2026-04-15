@@ -7,12 +7,35 @@ import { useWeldMapToolStore } from '@/stores/useWeldMapToolStore';
 import { HEX_SIZE } from '@/lib/weld-map/constants';
 
 // Mock the create mutation hook
-const mockMutate = vi.fn();
+const mockCreateMutate = vi.fn();
 vi.mock('@/hooks/useCreateFieldWeldWithPlacement', () => ({
-  useCreateFieldWeldWithPlacement: () => ({ mutate: mockMutate, isPending: false }),
+  useCreateFieldWeldWithPlacement: () => ({ mutate: mockCreateMutate, isPending: false }),
 }));
 
-// Mock the two hooks
+// Mock the update-position mutation hook
+const mockUpdateMutate = vi.fn();
+vi.mock('@/hooks/useUpdatePlacementPosition', () => ({
+  useUpdatePlacementPosition: () => ({ mutate: mockUpdateMutate, isPending: false }),
+}));
+
+// Mock WeldHexagonPopover — render children + a sentinel div so we can detect open state
+vi.mock('./WeldHexagonPopover', () => ({
+  WeldHexagonPopover: ({ children, open, onOpenChange }: {
+    children: ReactNode;
+    open?: boolean;
+    onOpenChange?: (v: boolean) => void;
+    weld: unknown;
+    projectId: string;
+  }) => (
+    <g data-testid="popover-wrapper" data-open={open ? 'true' : 'false'}>
+      {/* Clicking the wrapper toggles open via onOpenChange */}
+      <g onClick={() => onOpenChange?.(!open)}>{children}</g>
+      {open && <g data-testid="popover-content" />}
+    </g>
+  ),
+}));
+
+// Mock the two data hooks
 vi.mock('@/hooks/useDrawingPlacements', () => ({
   useDrawingPlacements: vi.fn(() => ({
     data: [
@@ -26,8 +49,68 @@ vi.mock('@/hooks/useDrawingPlacements', () => ({
 vi.mock('@/hooks/useFieldWelds', () => ({
   useFieldWelds: vi.fn(() => ({
     data: [
-      { id: 'fw1', component: { identity_key: { weld_number: 'W-047' } }, welder: { stencil: 'L-17' } },
-      { id: 'fw2', component: { identity_key: { weld_number: 'W-003' } }, welder: null },
+      {
+        id: 'fw1',
+        component_id: 'c1',
+        project_id: 'proj1',
+        weld_type: 'BW',
+        weld_size: null,
+        schedule: null,
+        base_metal: null,
+        spec: null,
+        welder_id: null,
+        date_welded: null,
+        nde_required: false,
+        nde_type: null,
+        nde_result: null,
+        nde_date: null,
+        nde_notes: null,
+        status: 'active',
+        original_weld_id: null,
+        is_repair: false,
+        is_unplanned: false,
+        notes: null,
+        created_at: '',
+        updated_at: '',
+        component: { id: 'c1', identity_key: { weld_number: 'W-047' }, drawing_id: 'd1', type: 'field_weld', percent_complete: 0, current_milestones: {}, area_id: null, system_id: null, test_package_id: null },
+        drawing: { id: 'd1', drawing_no_norm: 'DWG-001', project_id: 'proj1' },
+        welder: { id: 'welder1', stencil: 'L-17', name: 'John', status: 'verified' },
+        area: null,
+        system: null,
+        test_package: null,
+        identityDisplay: 'W-047',
+      },
+      {
+        id: 'fw2',
+        component_id: 'c2',
+        project_id: 'proj1',
+        weld_type: 'BW',
+        weld_size: null,
+        schedule: null,
+        base_metal: null,
+        spec: null,
+        welder_id: null,
+        date_welded: null,
+        nde_required: false,
+        nde_type: null,
+        nde_result: null,
+        nde_date: null,
+        nde_notes: null,
+        status: 'active',
+        original_weld_id: null,
+        is_repair: false,
+        is_unplanned: false,
+        notes: null,
+        created_at: '',
+        updated_at: '',
+        component: { id: 'c2', identity_key: { weld_number: 'W-003' }, drawing_id: 'd1', type: 'field_weld', percent_complete: 0, current_milestones: {}, area_id: null, system_id: null, test_package_id: null },
+        drawing: { id: 'd1', drawing_no_norm: 'DWG-001', project_id: 'proj1' },
+        welder: null,
+        area: null,
+        system: null,
+        test_package: null,
+        identityDisplay: 'W-003',
+      },
     ],
     isLoading: false, isError: false,
   })),
@@ -85,9 +168,10 @@ describe('WeldPlacementLayer', () => {
   });
 });
 
-describe('WeldPlacementLayer — interactive mode', () => {
+describe('WeldPlacementLayer — pointer events', () => {
   beforeEach(() => {
-    mockMutate.mockReset();
+    mockCreateMutate.mockReset();
+    mockUpdateMutate.mockReset();
     useWeldMapToolStore.setState({ isActive: false, hexSize: HEX_SIZE.default, pickedGap: null });
   });
 
@@ -100,12 +184,12 @@ describe('WeldPlacementLayer — interactive mode', () => {
     expect(svg?.style.pointerEvents).toBe('none');
   });
 
-  it('does not capture pointer events when readOnly=false but tool is inactive', () => {
+  it('captures pointer events when readOnly=false (even when tool inactive) — enables popover + drag', () => {
     const { container } = render(
       <WeldPlacementLayer drawingId="d1" projectId="proj1" canvasWidth={1000} canvasHeight={800} readOnly={false} />,
       { wrapper },
     );
-    expect(container.querySelector('svg')?.style.pointerEvents).toBe('none');
+    expect(container.querySelector('svg')?.style.pointerEvents).toBe('auto');
   });
 
   it('captures pointer events when readOnly=false AND tool active', () => {
@@ -115,6 +199,14 @@ describe('WeldPlacementLayer — interactive mode', () => {
       { wrapper },
     );
     expect(container.querySelector('svg')?.style.pointerEvents).toBe('auto');
+  });
+});
+
+describe('WeldPlacementLayer — create-weld drag', () => {
+  beforeEach(() => {
+    mockCreateMutate.mockReset();
+    mockUpdateMutate.mockReset();
+    useWeldMapToolStore.setState({ isActive: false, hexSize: HEX_SIZE.default, pickedGap: null });
   });
 
   it('on mouseup, calls create mutation with correct args', () => {
@@ -139,8 +231,8 @@ describe('WeldPlacementLayer — interactive mode', () => {
     fireEvent.mouseMove(svg, { clientX: 600, clientY: 350 });
     fireEvent.mouseUp(svg, { clientX: 600, clientY: 350 });
 
-    expect(mockMutate).toHaveBeenCalledTimes(1);
-    const args = mockMutate.mock.calls[0][0];
+    expect(mockCreateMutate).toHaveBeenCalledTimes(1);
+    const args = mockCreateMutate.mock.calls[0][0];
     expect(args.projectId).toBe('proj1');
     expect(args.drawingId).toBe('d1');
     expect(args.weldNumber).toBe('W-007');
@@ -154,7 +246,7 @@ describe('WeldPlacementLayer — interactive mode', () => {
     expect(args.symbolY).toBeCloseTo(0.4375, 5);
   });
 
-  it('does not fire mutation when mouseup happens without a prior mousedown (no drag)', () => {
+  it('does not fire create mutation when mouseup happens without a prior mousedown (no drag)', () => {
     useWeldMapToolStore.setState({ isActive: true, hexSize: HEX_SIZE.default, pickedGap: null });
     const { container } = render(
       <WeldPlacementLayer
@@ -166,6 +258,214 @@ describe('WeldPlacementLayer — interactive mode', () => {
     const svg = container.querySelector('svg')!;
     svg.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1000, height: 800, right: 1000, bottom: 800, x: 0, y: 0, toJSON: () => ({}) });
     fireEvent.mouseUp(svg, { clientX: 500, clientY: 400 });
-    expect(mockMutate).not.toHaveBeenCalled();
+    expect(mockCreateMutate).not.toHaveBeenCalled();
+  });
+});
+
+describe('WeldPlacementLayer — drag-to-reposition', () => {
+  beforeEach(() => {
+    mockCreateMutate.mockReset();
+    mockUpdateMutate.mockReset();
+    useWeldMapToolStore.setState({ isActive: false, hexSize: HEX_SIZE.default, pickedGap: null });
+  });
+
+  function setupSvg(container: HTMLElement) {
+    const svg = container.querySelector('svg')!;
+    svg.getBoundingClientRect = () => ({
+      left: 0, top: 0, width: 1000, height: 800,
+      right: 1000, bottom: 800, x: 0, y: 0, toJSON: () => ({}),
+    });
+    return svg;
+  }
+
+  it('fires updatePlacement mutation when hexagon is dragged beyond threshold', () => {
+    const { container } = render(
+      <WeldPlacementLayer
+        drawingId="d1"
+        projectId="proj1"
+        canvasWidth={1000}
+        canvasHeight={800}
+        readOnly={false}
+      />,
+      { wrapper },
+    );
+    const svg = setupSvg(container);
+
+    // Placement p1 has symbol_x=0.6, symbol_y=0.4 → pixel coords (600, 320)
+    // Drag the hexagon: mousedown on hexagon group, then move significantly, then mouseup
+    const hexagonGroup = container.querySelectorAll('[data-testid="weld-hexagon"]')[0]!.parentElement!;
+    fireEvent.mouseDown(hexagonGroup, { clientX: 600, clientY: 320, button: 0 });
+    // Move well past threshold (> 2px normalized = > 2 normalized units)
+    fireEvent.mouseMove(svg, { clientX: 700, clientY: 250 });
+    fireEvent.mouseUp(svg);
+
+    expect(mockUpdateMutate).toHaveBeenCalledTimes(1);
+    const args = mockUpdateMutate.mock.calls[0][0];
+    expect(args.placementId).toBe('p1');
+    expect(args.symbolX).toBeCloseTo(0.7, 5);
+    expect(args.symbolY).toBeCloseTo(0.3125, 5);
+  });
+
+  it('does NOT fire updatePlacement when hexagon mousedown has no movement (click)', () => {
+    const { container } = render(
+      <WeldPlacementLayer
+        drawingId="d1"
+        projectId="proj1"
+        canvasWidth={1000}
+        canvasHeight={800}
+        readOnly={false}
+      />,
+      { wrapper },
+    );
+    setupSvg(container);
+
+    const hexagonGroup = container.querySelectorAll('[data-testid="weld-hexagon"]')[0]!.parentElement!;
+    // Mousedown and immediate mouseup on the same spot — no movement
+    fireEvent.mouseDown(hexagonGroup, { clientX: 600, clientY: 320, button: 0 });
+    const svg = container.querySelector('svg')!;
+    fireEvent.mouseUp(svg);
+
+    expect(mockUpdateMutate).not.toHaveBeenCalled();
+  });
+
+  it('does NOT fire create mutation when hexagon mousedown (stopPropagation prevents create drag)', () => {
+    useWeldMapToolStore.setState({ isActive: true, hexSize: HEX_SIZE.default, pickedGap: null });
+    const { container } = render(
+      <WeldPlacementLayer
+        drawingId="d1"
+        projectId="proj1"
+        canvasWidth={1000}
+        canvasHeight={800}
+        readOnly={false}
+        nextWeldNumber="W-010"
+        drawingDefaults={{ spec: null, schedule: null, material: null }}
+      />,
+      { wrapper },
+    );
+    const svg = setupSvg(container);
+
+    // Mousedown on hexagon should NOT trigger create drag
+    const hexagonGroup = container.querySelectorAll('[data-testid="weld-hexagon"]')[0]!.parentElement!;
+    fireEvent.mouseDown(hexagonGroup, { clientX: 600, clientY: 320, button: 0 });
+    fireEvent.mouseMove(svg, { clientX: 700, clientY: 250 });
+    fireEvent.mouseUp(svg);
+
+    // updatePlacement should be called (reposition drag), not createWeld
+    expect(mockUpdateMutate).toHaveBeenCalledTimes(1);
+    expect(mockCreateMutate).not.toHaveBeenCalled();
+  });
+
+  it('does not start reposition drag when readOnly=true', () => {
+    const { container } = render(
+      <WeldPlacementLayer
+        drawingId="d1"
+        projectId="proj1"
+        canvasWidth={1000}
+        canvasHeight={800}
+        readOnly
+      />,
+      { wrapper },
+    );
+    setupSvg(container);
+
+    // In readOnly mode the SVG has pointer-events:none but we can still fireEvent
+    const hexagonGroup = container.querySelectorAll('[data-testid="weld-hexagon"]')[0]!.parentElement!;
+    const svg = container.querySelector('svg')!;
+    fireEvent.mouseDown(hexagonGroup, { clientX: 600, clientY: 320, button: 0 });
+    fireEvent.mouseMove(svg, { clientX: 700, clientY: 250 });
+    fireEvent.mouseUp(svg);
+
+    expect(mockUpdateMutate).not.toHaveBeenCalled();
+  });
+});
+
+describe('WeldPlacementLayer — popover', () => {
+  beforeEach(() => {
+    mockCreateMutate.mockReset();
+    mockUpdateMutate.mockReset();
+    useWeldMapToolStore.setState({ isActive: false, hexSize: HEX_SIZE.default, pickedGap: null });
+  });
+
+  it('renders popover wrappers for each placement when readOnly=false', () => {
+    const { container } = render(
+      <WeldPlacementLayer drawingId="d1" projectId="proj1" canvasWidth={1000} canvasHeight={800} readOnly={false} />,
+      { wrapper },
+    );
+    const popoverWrappers = container.querySelectorAll('[data-testid="popover-wrapper"]');
+    expect(popoverWrappers.length).toBe(2);
+  });
+
+  it('does NOT render popover wrappers when readOnly=true', () => {
+    const { container } = render(
+      <WeldPlacementLayer drawingId="d1" projectId="proj1" canvasWidth={1000} canvasHeight={800} readOnly />,
+      { wrapper },
+    );
+    const popoverWrappers = container.querySelectorAll('[data-testid="popover-wrapper"]');
+    expect(popoverWrappers.length).toBe(0);
+  });
+
+  it('click (no drag) on hexagon opens the popover', () => {
+    const { container } = render(
+      <WeldPlacementLayer
+        drawingId="d1"
+        projectId="proj1"
+        canvasWidth={1000}
+        canvasHeight={800}
+        readOnly={false}
+      />,
+      { wrapper },
+    );
+    const svg = container.querySelector('svg')!;
+    svg.getBoundingClientRect = () => ({
+      left: 0, top: 0, width: 1000, height: 800,
+      right: 1000, bottom: 800, x: 0, y: 0, toJSON: () => ({}),
+    });
+
+    // Initially no popovers open
+    const popoverWrappers = container.querySelectorAll('[data-testid="popover-wrapper"]');
+    expect(popoverWrappers[0]?.getAttribute('data-open')).toBe('false');
+
+    // Click (mousedown + immediate mouseup) on hexagon → opens popover
+    const hexagonGroup = container.querySelectorAll('[data-testid="weld-hexagon"]')[0]!.parentElement!;
+    fireEvent.mouseDown(hexagonGroup, { clientX: 600, clientY: 320, button: 0 });
+    fireEvent.mouseUp(svg);
+
+    // After click the first popover should be open
+    expect(container.querySelectorAll('[data-testid="popover-wrapper"]')[0]?.getAttribute('data-open')).toBe('true');
+    expect(container.querySelectorAll('[data-testid="popover-content"]').length).toBe(1);
+  });
+
+  it('only one popover open at a time', () => {
+    const { container } = render(
+      <WeldPlacementLayer
+        drawingId="d1"
+        projectId="proj1"
+        canvasWidth={1000}
+        canvasHeight={800}
+        readOnly={false}
+      />,
+      { wrapper },
+    );
+    const svg = container.querySelector('svg')!;
+    svg.getBoundingClientRect = () => ({
+      left: 0, top: 0, width: 1000, height: 800,
+      right: 1000, bottom: 800, x: 0, y: 0, toJSON: () => ({}),
+    });
+
+    // Click first hexagon
+    const hexGroups = container.querySelectorAll('[data-testid="weld-hexagon"]');
+    fireEvent.mouseDown(hexGroups[0]!.parentElement!, { clientX: 600, clientY: 320, button: 0 });
+    fireEvent.mouseUp(svg);
+
+    expect(container.querySelectorAll('[data-testid="popover-content"]').length).toBe(1);
+
+    // Click second hexagon — first should close, second opens
+    fireEvent.mouseDown(hexGroups[1]!.parentElement!, { clientX: 200, clientY: 160, button: 0 });
+    fireEvent.mouseUp(svg);
+
+    expect(container.querySelectorAll('[data-testid="popover-content"]').length).toBe(1);
+    const popoverWrappers = container.querySelectorAll('[data-testid="popover-wrapper"]');
+    expect(popoverWrappers[0]?.getAttribute('data-open')).toBe('false');
+    expect(popoverWrappers[1]?.getAttribute('data-open')).toBe('true');
   });
 });
