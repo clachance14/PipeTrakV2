@@ -795,3 +795,111 @@ describe('WeldPlacementLayer — computeWeldStatus wiring', () => {
     expect(polygon?.getAttribute('stroke')).toBe('#16A34A');
   });
 });
+
+describe('WeldPlacementLayer — welder stencil live data', () => {
+  beforeEach(() => {
+    useWeldMapToolStore.setState({ isActive: false, hexSize: HEX_SIZE.default, pickedGap: null });
+  });
+
+  it('renders no stencil text when weld has welder: null', async () => {
+    const { useDrawingPlacements } = await import('@/hooks/useDrawingPlacements');
+    const { useFieldWelds } = await import('@/hooks/useFieldWelds');
+
+    const weldNoWelder = makeWeld({ id: 'fw-no-welder', weld_number: 'W-005' });
+
+    (useDrawingPlacements as ReturnType<typeof vi.fn>).mockReturnValueOnce({
+      data: [{ ...parentPlacement, target_id: 'fw-no-welder' }],
+      isLoading: false,
+      isError: false,
+    });
+    (useFieldWelds as ReturnType<typeof vi.fn>).mockReturnValueOnce({
+      data: [weldNoWelder],
+      isLoading: false,
+      isError: false,
+    });
+
+    render(
+      <WeldPlacementLayer drawingId="d1" projectId="proj1" canvasWidth={1000} canvasHeight={1000} />,
+      { wrapper },
+    );
+
+    // weld number "W-005" → displays as "5"
+    expect(screen.getByText('5')).toBeInTheDocument();
+    // stencil text element should NOT be in the document
+    const stencilTexts = screen.queryAllByText(/^[A-Z]-\d+$/);
+    expect(stencilTexts.length).toBe(0);
+  });
+
+  it('renders the stencil text when weld has a welder assigned', async () => {
+    const { useDrawingPlacements } = await import('@/hooks/useDrawingPlacements');
+    const { useFieldWelds } = await import('@/hooks/useFieldWelds');
+
+    const weldWithWelder = {
+      ...makeWeld({ id: 'fw-with-welder', weld_number: 'W-042' }),
+      welder: { id: 'w1', stencil: 'A-99', name: 'Jane', status: 'verified' },
+    };
+
+    (useDrawingPlacements as ReturnType<typeof vi.fn>).mockReturnValueOnce({
+      data: [{ ...parentPlacement, target_id: 'fw-with-welder' }],
+      isLoading: false,
+      isError: false,
+    });
+    (useFieldWelds as ReturnType<typeof vi.fn>).mockReturnValueOnce({
+      data: [weldWithWelder],
+      isLoading: false,
+      isError: false,
+    });
+
+    render(
+      <WeldPlacementLayer drawingId="d1" projectId="proj1" canvasWidth={1000} canvasHeight={1000} />,
+      { wrapper },
+    );
+
+    expect(screen.getByText('A-99')).toBeInTheDocument();
+  });
+
+  it('hexagon stencil updates live when useFieldWelds returns a new welder after assignment', async () => {
+    const { useDrawingPlacements } = await import('@/hooks/useDrawingPlacements');
+    const { useFieldWelds } = await import('@/hooks/useFieldWelds');
+
+    const placement = [{ ...parentPlacement, target_id: 'fw-live' }];
+
+    const weldNoWelder = makeWeld({ id: 'fw-live', weld_number: 'W-088' });
+    const weldWithWelder = {
+      ...makeWeld({ id: 'fw-live', weld_number: 'W-088' }),
+      welder: { id: 'w2', stencil: 'L-17', name: 'Bob', status: 'verified' },
+    };
+
+    // First render: no welder assigned
+    (useDrawingPlacements as ReturnType<typeof vi.fn>).mockReturnValue({
+      data: placement,
+      isLoading: false,
+      isError: false,
+    });
+    (useFieldWelds as ReturnType<typeof vi.fn>).mockReturnValue({
+      data: [weldNoWelder],
+      isLoading: false,
+      isError: false,
+    });
+
+    const { rerender } = render(
+      <WeldPlacementLayer drawingId="d1" projectId="proj1" canvasWidth={1000} canvasHeight={1000} />,
+      { wrapper },
+    );
+
+    expect(screen.queryByText('L-17')).toBeNull();
+
+    // Simulate useUpdateWelderAssignment succeeding: useFieldWelds now returns the weld with welder
+    (useFieldWelds as ReturnType<typeof vi.fn>).mockReturnValue({
+      data: [weldWithWelder],
+      isLoading: false,
+      isError: false,
+    });
+
+    rerender(
+      <WeldPlacementLayer drawingId="d1" projectId="proj1" canvasWidth={1000} canvasHeight={1000} />,
+    );
+
+    expect(screen.getByText('L-17')).toBeInTheDocument();
+  });
+});
