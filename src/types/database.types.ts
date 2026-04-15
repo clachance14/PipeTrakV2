@@ -530,6 +530,90 @@ export type Database = {
           },
         ]
       }
+      drawing_placements: {
+        Row: {
+          created_at: string
+          created_by: string
+          drawing_id: string
+          id: string
+          position_x: number
+          position_y: number
+          project_id: string
+          shape: string
+          symbol_x: number
+          symbol_y: number
+          target_id: string
+          target_type: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          created_by: string
+          drawing_id: string
+          id?: string
+          position_x: number
+          position_y: number
+          project_id: string
+          shape?: string
+          symbol_x: number
+          symbol_y: number
+          target_id: string
+          target_type: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          drawing_id?: string
+          id?: string
+          position_x?: number
+          position_y?: number
+          project_id?: string
+          shape?: string
+          symbol_x?: number
+          symbol_y?: number
+          target_id?: string
+          target_type?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "drawing_placements_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "drawing_placements_drawing_id_fkey"
+            columns: ["drawing_id"]
+            isOneToOne: false
+            referencedRelation: "drawings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "drawing_placements_drawing_id_fkey"
+            columns: ["drawing_id"]
+            isOneToOne: false
+            referencedRelation: "mv_drawing_progress"
+            referencedColumns: ["drawing_id"]
+          },
+          {
+            foreignKeyName: "drawing_placements_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "drawing_placements_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "vw_project_progress"
+            referencedColumns: ["project_id"]
+          },
+        ]
+      }
       drawings: {
         Row: {
           area_id: string | null
@@ -1507,7 +1591,7 @@ export type Database = {
       }
       project_progress_templates: {
         Row: {
-          category: string | null
+          category: string
           component_type: string
           created_at: string
           id: string
@@ -1520,7 +1604,7 @@ export type Database = {
           weight: number
         }
         Insert: {
-          category?: string | null
+          category: string
           component_type: string
           created_at?: string
           id?: string
@@ -1533,7 +1617,7 @@ export type Database = {
           weight: number
         }
         Update: {
-          category?: string | null
+          category?: string
           component_type?: string
           created_at?: string
           id?: string
