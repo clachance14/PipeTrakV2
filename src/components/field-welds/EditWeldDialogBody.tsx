@@ -18,6 +18,7 @@ import { useUpdateWeldSpecs } from '@/hooks/useUpdateWeldSpecs'
 import { useReassignWeldDrawing } from '@/hooks/useReassignWeldDrawing'
 import { useRetireFieldWeld } from '@/hooks/useRetireFieldWeld'
 import { useHasRepairWeld } from '@/hooks/useHasRepairWeld'
+import { useProjectLockState } from '@/hooks/useProjectLockState'
 import { useDrawings } from '@/hooks/useDrawings'
 import { useAuth } from '@/contexts/AuthContext'
 import { canDeleteFieldWeld } from '@/lib/permissions'
@@ -146,6 +147,8 @@ export function EditWeldDialogBody({
   const reassignDrawingMutation = useReassignWeldDrawing()
   const retireMutation = useRetireFieldWeld()
   const { data: hasRepairWeld = false } = useHasRepairWeld(weld.id)
+  const { data: lockState } = useProjectLockState(weld.project_id)
+  const isProjectLocked = lockState?.locked ?? false
 
   // Retire form
   const retireForm = useForm<RetireReasonFormData>({
@@ -808,7 +811,7 @@ export function EditWeldDialogBody({
           <DialogFooter className="gap-2 sm:gap-0 flex-row justify-between sm:justify-between">
             {/* Left: Retire button */}
             <div>
-              {canRetire && (
+              {canRetire && !isProjectLocked && (
                 <Button
                   type="button"
                   variant="outline"
