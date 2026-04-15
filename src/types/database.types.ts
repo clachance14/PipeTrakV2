@@ -2692,6 +2692,24 @@ export type Database = {
         }
         Returns: number
       }
+      create_field_weld_with_placement: {
+        Args: {
+          p_base_metal: string
+          p_drawing_id: string
+          p_notes: string
+          p_position_x: number
+          p_position_y: number
+          p_project_id: string
+          p_schedule: string
+          p_spec: string
+          p_symbol_x: number
+          p_symbol_y: number
+          p_weld_number: string
+          p_weld_size: string
+          p_weld_type: string
+        }
+        Returns: Json
+      }
       create_manhour_budget: {
         Args: {
           p_effective_date?: string
@@ -2940,6 +2958,10 @@ export type Database = {
         Args: { p_component_id: string; p_new_type: string; p_user_id: string }
         Returns: Json
       }
+      recompute_weld_sequences: {
+        Args: { p_project_id: string }
+        Returns: Json
+      }
       record_nde_result: {
         Args: {
           p_field_weld_id: string
@@ -3015,6 +3037,10 @@ export type Database = {
           p_nde_type: string
           p_user_id?: string
         }
+        Returns: Json
+      }
+      update_placement_position: {
+        Args: { p_placement_id: string; p_symbol_x: number; p_symbol_y: number }
         Returns: Json
       }
       update_project_template_weights: {
