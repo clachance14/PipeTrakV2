@@ -28,7 +28,7 @@ import { UpdateWeldDialog } from '@/components/field-welds/UpdateWeldDialog'
 import { CreateUnplannedWeldDialog } from '@/components/field-welds/CreateUnplannedWeldDialog'
 import { Button } from '@/components/ui/button'
 import { canCreateFieldWeld } from '@/lib/permissions'
-import { Plus, FileDown, FileSpreadsheet, Map, Search } from 'lucide-react'
+import { Plus, FileDown, FileSpreadsheet, Map as MapIcon, Search } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { useDrawings } from '@/hooks/useDrawings'
 import { useDrawingPlacements } from '@/hooks/useDrawingPlacements'
@@ -89,7 +89,7 @@ export function WeldLogPage() {
 
   // Extract unique drawings, welders, packages, and systems for filter dropdowns
   const drawings = useMemo(() => {
-    const unique = new Map()
+    const unique = new Map<string, { id: string; drawing_no_norm: string }>()
     welds.forEach((weld) => {
       if (!unique.has(weld.drawing.id)) {
         unique.set(weld.drawing.id, {
@@ -102,7 +102,7 @@ export function WeldLogPage() {
   }, [welds])
 
   const welders = useMemo(() => {
-    const unique = new Map()
+    const unique = new Map<string, { id: string; stencil: string; name: string }>()
     welds.forEach((weld) => {
       if (weld.welder && !unique.has(weld.welder.id)) {
         unique.set(weld.welder.id, {
@@ -116,7 +116,7 @@ export function WeldLogPage() {
   }, [welds])
 
   const testPackages = useMemo(() => {
-    const unique = new Map()
+    const unique = new Map<string, { id: string; name: string }>()
     welds.forEach((weld) => {
       if (weld.test_package && !unique.has(weld.test_package.id)) {
         unique.set(weld.test_package.id, {
@@ -129,7 +129,7 @@ export function WeldLogPage() {
   }, [welds])
 
   const systems = useMemo(() => {
-    const unique = new Map()
+    const unique = new Map<string, { id: string; name: string }>()
     welds.forEach((weld) => {
       if (weld.system && !unique.has(weld.system.id)) {
         unique.set(weld.system.id, {
@@ -367,7 +367,7 @@ export function WeldLogPage() {
               size="sm"
               className="min-h-[36px]"
             >
-              <Map className="h-4 w-4 mr-2" />
+              <MapIcon className="h-4 w-4 mr-2" />
               {isWeldMapExporting ? 'Exporting…' : 'Export Weld Map'}
             </Button>
           </div>
