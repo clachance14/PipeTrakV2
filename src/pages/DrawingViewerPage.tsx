@@ -15,6 +15,7 @@ import {
   ChevronRight,
   Loader2,
   AlertCircle,
+  MapPin,
 } from 'lucide-react';
 import { useDrawingsWithProgress } from '@/hooks/useDrawingsWithProgress';
 import { useDrawingFile } from '@/hooks/useDrawingFile';
@@ -22,14 +23,20 @@ import { usePermissions } from '@/hooks/usePermissions';
 import { useAuth } from '@/contexts/AuthContext';
 import { useCreateManualComponent } from '@/hooks/useCreateManualComponent';
 import { useFieldWelds, type EnrichedFieldWeld } from '@/hooks/useFieldWelds';
+import { useDrawings } from '@/hooks/useDrawings';
+import { useDrawingPlacements } from '@/hooks/useDrawingPlacements';
+import { useWeldMapPdfExport } from '@/hooks/useWeldMapPdfExport';
 import { PdfCanvas } from '@/components/drawing-viewer/PdfCanvas';
 import { WeldPlacementLayer } from '@/components/weld-map/WeldPlacementLayer';
+import { WeldMapToolPanel } from '@/components/weld-map/WeldMapToolPanel';
 import { DrawingComponentSidebar } from '@/components/drawing-viewer/DrawingComponentSidebar';
 import { AddComponentModal } from '@/components/component-metadata/AddComponentModal';
 import type { CreateManualComponentData } from '@/components/component-metadata/AddComponentModal';
 import { ComponentMetadataModal } from '@/components/component-metadata/ComponentMetadataModal';
 import { EditWeldDialog } from '@/components/field-welds/EditWeldDialog';
 import { Button } from '@/components/ui/button';
+import { findNextWeldNumber } from '@/lib/weld-numbering';
+import { buildWeldMapDrawingInputs } from '@/lib/weld-map/build-pdf-inputs';
 
 export function DrawingViewerPage() {
   const { projectId, drawingId } = useParams<{ projectId: string; drawingId: string }>();
@@ -43,6 +50,7 @@ export function DrawingViewerPage() {
   const [metadataModalComponentId, setMetadataModalComponentId] = useState<string | null>(null);
   const [editWeldDialogOpen, setEditWeldDialogOpen] = useState(false);
   const [selectedWeld, setSelectedWeld] = useState<EnrichedFieldWeld | null>(null);
+  const [mapWeldsMode, setMapWeldsMode] = useState(false);
 
   const { canEditComponents } = usePermissions();
   const { user } = useAuth();
@@ -71,6 +79,13 @@ export function DrawingViewerPage() {
   // The drawing record for the currently viewed page
   const activeDrawingId = pageMap.get(currentPage) ?? drawingId ?? '';
   const activeDrawing = drawings?.find((d) => d.id === activeDrawingId) ?? drawing;
+
+  // Map Welds mode: placements + all drawings for export (only fetched when mode is active)
+  const { data: drawingPlacements = [] } = useDrawingPlacements({
+    drawingId: mapWeldsMode ? (activeDrawingId || undefined) : undefined,
+  });
+  const { data: allDrawings = [] } = useDrawings(mapWeldsMode ? (projectId ?? '') : '');
+  const { exportPdf, isExporting } = useWeldMapPdfExport();
 
   // Keep URL in sync with the active drawing so it's shareable/bookmarkable
   useEffect(() => {
@@ -118,6 +133,43 @@ export function DrawingViewerPage() {
   const handleZoomOut = useCallback(() => {
     setZoom((z) => Math.max(z / 1.25, 0.1));
   }, []);
+
+  // Map Welds mode — derived values
+  const existingWeldNumbers = useMemo(
+    () =>
+      fieldWelds
+        .map((w) => (w.component?.identity_key as { weld_number?: string } | undefined)?.weld_number)
+        .filter((n): n is string => typeof n === 'string'),
+    [fieldWelds],
+  );
+
+  const nextWeldNumber = useMemo(
+    () => findNextWeldNumber(existingWeldNumbers),
+    [existingWeldNumbers],
+  );
+
+  const drawingDefaults = useMemo(
+    () => ({
+      spec: activeDrawing?.spec ?? null,
+      schedule: null as string | null,
+      material: null as string | null,
+    }),
+    [activeDrawing?.spec],
+  );
+
+  const handleExport = useCallback(async () => {
+    if (!activeDrawing) return;
+    const activeDrawingRow = allDrawings.find((d) => d.id === activeDrawingId);
+    if (!activeDrawingRow) return;
+
+    const inputs = await buildWeldMapDrawingInputs({
+      drawings: [activeDrawingRow],
+      placements: drawingPlacements,
+      welds: fieldWelds,
+    });
+
+    await exportPdf(inputs, `weld-map-${activeDrawing.drawing_no_raw}.pdf`);
+  }, [activeDrawing, activeDrawingId, allDrawings, drawingPlacements, fieldWelds, exportPdf]);
 
   // Build metadata chips for the second toolbar line
   const metadataChips = useMemo(() => {
@@ -203,6 +255,17 @@ export function DrawingViewerPage() {
               </Button>
             </div>
           )}
+
+          {/* Map Welds toggle */}
+          <Button
+            variant={mapWeldsMode ? 'default' : 'outline'}
+            size="sm"
+            onClick={() => setMapWeldsMode((m) => !m)}
+            data-testid="map-welds-toggle"
+          >
+            <MapPin className="h-4 w-4 mr-1" />
+            {mapWeldsMode ? 'Exit Mapping' : 'Map Welds'}
+          </Button>
         </div>
 
         {/* Line 2: Metadata (only if any chips exist) */}
@@ -252,12 +315,26 @@ export function DrawingViewerPage() {
                         projectId={projectId}
                         canvasWidth={canvasWidth}
                         canvasHeight={canvasHeight}
-                        readOnly
+                        readOnly={!mapWeldsMode}
+                        drawingDefaults={mapWeldsMode ? drawingDefaults : undefined}
+                        nextWeldNumber={mapWeldsMode ? nextWeldNumber : undefined}
                       />
                     )
                   : undefined
               }
             />
+          )}
+
+          {/* Floating Weld Map tool panel — only visible in Map Welds mode */}
+          {mapWeldsMode && projectId && (
+            <div className="absolute top-4 right-4 z-10">
+              <WeldMapToolPanel
+                projectId={projectId}
+                existingWeldNumbers={existingWeldNumbers}
+                onExport={handleExport}
+                exporting={isExporting}
+              />
+            </div>
           )}
         </div>
 

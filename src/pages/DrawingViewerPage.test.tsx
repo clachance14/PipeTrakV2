@@ -187,6 +187,30 @@ vi.mock('@/components/component-metadata/AddComponentModal', () => ({
   AddComponentModal: () => null,
 }));
 
+vi.mock('@/hooks/useDrawings', () => ({
+  useDrawings: () => ({ data: [] }),
+}));
+
+vi.mock('@/hooks/useDrawingPlacements', () => ({
+  useDrawingPlacements: () => ({ data: [] }),
+}));
+
+vi.mock('@/hooks/useWeldMapPdfExport', () => ({
+  useWeldMapPdfExport: () => ({ exportPdf: vi.fn(), isExporting: false }),
+}));
+
+vi.mock('@/lib/weld-numbering', () => ({
+  findNextWeldNumber: () => 'FW-002',
+}));
+
+vi.mock('@/lib/weld-map/build-pdf-inputs', () => ({
+  buildWeldMapDrawingInputs: vi.fn().mockResolvedValue([]),
+}));
+
+vi.mock('@/components/weld-map/WeldMapToolPanel', () => ({
+  WeldMapToolPanel: () => <div data-testid="weld-map-tool-panel">WeldMapToolPanel</div>,
+}));
+
 vi.mock('@/lib/supabase', () => ({
   supabase: {
     storage: { from: () => ({ createSignedUrl: async () => ({ data: { signedUrl: '' }, error: null }) }) },
@@ -210,6 +234,51 @@ function wrap(ui: React.ReactElement) {
 }
 
 // ── Tests ────────────────────────────────────────────────────────────────────
+
+describe('DrawingViewerPage – Map Welds mode toggle', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('renders "Map Welds" toggle button defaulting to off, WeldMapToolPanel not in DOM', () => {
+    wrap(<DrawingViewerPage />);
+
+    const toggle = screen.getByTestId('map-welds-toggle');
+    expect(toggle).toBeInTheDocument();
+    expect(toggle).toHaveTextContent('Map Welds');
+    expect(screen.queryByTestId('weld-map-tool-panel')).not.toBeInTheDocument();
+  });
+
+  it('clicking "Map Welds" shows WeldMapToolPanel and changes button text to "Exit Mapping"', async () => {
+    wrap(<DrawingViewerPage />);
+
+    const toggle = screen.getByTestId('map-welds-toggle');
+    fireEvent.click(toggle);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('weld-map-tool-panel')).toBeInTheDocument();
+    });
+    expect(toggle).toHaveTextContent('Exit Mapping');
+  });
+
+  it('clicking "Exit Mapping" hides the WeldMapToolPanel and restores button text', async () => {
+    wrap(<DrawingViewerPage />);
+
+    const toggle = screen.getByTestId('map-welds-toggle');
+    fireEvent.click(toggle);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('weld-map-tool-panel')).toBeInTheDocument();
+    });
+
+    fireEvent.click(toggle);
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('weld-map-tool-panel')).not.toBeInTheDocument();
+    });
+    expect(toggle).toHaveTextContent('Map Welds');
+  });
+});
 
 describe('DrawingViewerPage – field-weld edit routing', () => {
   beforeEach(() => {
