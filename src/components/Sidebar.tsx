@@ -72,7 +72,7 @@ export function Sidebar() {
         { path: '/welders', label: 'Welders', icon: Wrench },
         { path: '/weld-log', label: 'Weld Log', icon: ClipboardCheck, tourId: 'nav-weld-log' },
         { path: '/needs-review', label: 'Needs Review', icon: AlertCircle },
-        { path: '/mapping', label: 'Mapping', icon: MapPin },
+        { path: '/drawings', label: 'Mapping', icon: MapPin },
       ],
     },
     {
