@@ -2696,7 +2696,6 @@ export type Database = {
         Args: {
           p_base_metal: string
           p_drawing_id: string
-          p_notes: string
           p_position_x: number
           p_position_y: number
           p_project_id: string
