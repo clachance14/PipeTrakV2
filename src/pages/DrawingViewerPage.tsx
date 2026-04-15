@@ -22,6 +22,7 @@ import { usePermissions } from '@/hooks/usePermissions';
 import { useAuth } from '@/contexts/AuthContext';
 import { useCreateManualComponent } from '@/hooks/useCreateManualComponent';
 import { PdfCanvas } from '@/components/drawing-viewer/PdfCanvas';
+import { WeldPlacementLayer } from '@/components/weld-map/WeldPlacementLayer';
 import { DrawingComponentSidebar } from '@/components/drawing-viewer/DrawingComponentSidebar';
 import { AddComponentModal } from '@/components/component-metadata/AddComponentModal';
 import type { CreateManualComponentData } from '@/components/component-metadata/AddComponentModal';
@@ -236,6 +237,19 @@ export function DrawingViewerPage() {
               onPageCountChange={setPageCount}
               zoom={zoom}
               onZoomChange={setZoom}
+              renderOverlay={
+                activeDrawingId && projectId
+                  ? ({ canvasWidth, canvasHeight }) => (
+                      <WeldPlacementLayer
+                        drawingId={activeDrawingId}
+                        projectId={projectId}
+                        canvasWidth={canvasWidth}
+                        canvasHeight={canvasHeight}
+                        readOnly
+                      />
+                    )
+                  : undefined
+              }
             />
           )}
         </div>
