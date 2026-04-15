@@ -145,11 +145,12 @@ export function WeldLogTable({ welds, onAssignWelder, onEditWeld, onUpdateNDE, u
                   </div>
                 </td>
 
-                {/* Drawing (clickable link) */}
+                {/* Drawing (clickable link — jumps to drawing viewer) */}
                 <td className={`px-3 py-2 text-sm text-slate-900 ${isMobile ? 'truncate max-w-0' : 'whitespace-nowrap'}`}>
                   <Link
-                    to={`/drawings?expanded=${weld.drawing.id}`}
+                    to={`/projects/${weld.project_id}/drawings/${weld.drawing.id}/viewer`}
                     className="text-blue-600 hover:underline"
+                    onClick={(e) => e.stopPropagation()}
                   >
                     {weld.drawing.drawing_no_norm}
                   </Link>

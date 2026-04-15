@@ -250,7 +250,7 @@ describe('WeldLogTable', () => {
 
       const drawingLink = screen.getByRole('link', { name: 'P-1001-A' })
       expect(drawingLink).toBeInTheDocument()
-      expect(drawingLink).toHaveAttribute('href', '/drawings?expanded=test-drawing-id')
+      expect(drawingLink).toHaveAttribute('href', '/projects/test-project-id/drawings/test-drawing-id/viewer')
     })
 
     it('does not apply horizontal scroll wrapper on mobile', () => {
@@ -272,7 +272,7 @@ describe('WeldLogTable', () => {
       renderWithRouter(<WeldLogTable welds={mockWelds} />)
 
       const drawingLink = screen.getByRole('link', { name: 'P-1001-A' })
-      expect(drawingLink).toHaveAttribute('href', '/drawings?expanded=test-drawing-id')
+      expect(drawingLink).toHaveAttribute('href', '/projects/test-project-id/drawings/test-drawing-id/viewer')
     })
 
     it('drawing link navigates to correct route on desktop', () => {
@@ -280,7 +280,7 @@ describe('WeldLogTable', () => {
       renderWithRouter(<WeldLogTable welds={mockWelds} />)
 
       const drawingLink = screen.getByRole('link', { name: 'P-1001-A' })
-      expect(drawingLink).toHaveAttribute('href', '/drawings?expanded=test-drawing-id')
+      expect(drawingLink).toHaveAttribute('href', '/projects/test-project-id/drawings/test-drawing-id/viewer')
     })
   })
 

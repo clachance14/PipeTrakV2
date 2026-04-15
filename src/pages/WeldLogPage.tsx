@@ -4,6 +4,7 @@
  */
 
 import { useState, useMemo, useEffect, useCallback } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Layout } from '@/components/Layout'
 import { WeldLogFilters } from '@/components/weld-log/WeldLogFilters'
@@ -40,6 +41,7 @@ export function WeldLogPage() {
   const { selectedProjectId } = useProject()
   const projectId = selectedProjectId || ''
   const isMobile = useMobileDetection()
+  const navigate = useNavigate()
 
   // Fetch project details for export filename
   const { data: projects } = useProjects()
@@ -302,6 +304,35 @@ export function WeldLogPage() {
               <p className="mt-1 text-xs text-red-600">
                 {error instanceof Error ? error.message : 'An unknown error occurred'}
               </p>
+            </div>
+          </div>
+        </div>
+      </Layout>
+    )
+  }
+
+  if (welds.length === 0) {
+    return (
+      <Layout fixedHeight>
+        <div className="mx-auto max-w-[1920px] px-4 py-8 sm:px-6 lg:px-8">
+          <div className="mb-6">
+            <h1 className="text-3xl font-bold text-slate-900">Weld Log</h1>
+            <p className="mt-2 text-sm text-slate-600">QC tracking for all project field welds</p>
+          </div>
+          <div className="flex h-[60vh] items-center justify-center rounded-lg border border-slate-200 bg-slate-50">
+            <div className="text-center max-w-md">
+              <MapIcon className="mx-auto h-12 w-12 text-slate-300" />
+              <h2 className="mt-4 text-lg font-semibold text-slate-900">No field welds yet</h2>
+              <p className="mt-2 text-sm text-slate-600">
+                Start by opening a drawing, turning on <span className="font-medium">Map Welds</span> mode, and placing weld hexagons on the PDF.
+              </p>
+              <Button
+                className="mt-6 bg-blue-600 hover:bg-blue-700 text-white"
+                onClick={() => navigate('/drawings')}
+              >
+                <MapIcon className="h-4 w-4 mr-2" />
+                Open a drawing to start mapping
+              </Button>
             </div>
           </div>
         </div>
