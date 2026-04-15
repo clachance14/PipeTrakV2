@@ -21,12 +21,14 @@ import { useDrawingFile } from '@/hooks/useDrawingFile';
 import { usePermissions } from '@/hooks/usePermissions';
 import { useAuth } from '@/contexts/AuthContext';
 import { useCreateManualComponent } from '@/hooks/useCreateManualComponent';
+import { useFieldWelds, type EnrichedFieldWeld } from '@/hooks/useFieldWelds';
 import { PdfCanvas } from '@/components/drawing-viewer/PdfCanvas';
 import { WeldPlacementLayer } from '@/components/weld-map/WeldPlacementLayer';
 import { DrawingComponentSidebar } from '@/components/drawing-viewer/DrawingComponentSidebar';
 import { AddComponentModal } from '@/components/component-metadata/AddComponentModal';
 import type { CreateManualComponentData } from '@/components/component-metadata/AddComponentModal';
 import { ComponentMetadataModal } from '@/components/component-metadata/ComponentMetadataModal';
+import { EditWeldDialog } from '@/components/field-welds/EditWeldDialog';
 import { Button } from '@/components/ui/button';
 
 export function DrawingViewerPage() {
@@ -39,6 +41,8 @@ export function DrawingViewerPage() {
   const [initialPageSet, setInitialPageSet] = useState(false);
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [metadataModalComponentId, setMetadataModalComponentId] = useState<string | null>(null);
+  const [editWeldDialogOpen, setEditWeldDialogOpen] = useState(false);
+  const [selectedWeld, setSelectedWeld] = useState<EnrichedFieldWeld | null>(null);
 
   const { canEditComponents } = usePermissions();
   const { user } = useAuth();
@@ -46,6 +50,9 @@ export function DrawingViewerPage() {
 
   const { data: drawings } = useDrawingsWithProgress(projectId ?? '');
   const drawing = drawings?.find((d) => d.id === drawingId);
+
+  // Field weld lookup — used to route component clicks to EditWeldDialog
+  const { data: fieldWelds = [] } = useFieldWelds({ projectId: projectId ?? '', enabled: !!projectId });
 
   // Map PDF page numbers to drawing IDs for all drawings sharing the same file
   const pageMap = useMemo(() => {
@@ -260,7 +267,15 @@ export function DrawingViewerPage() {
             drawingId={activeDrawingId}
             canEditComponents={canEditComponents}
             onAddComponent={() => setAddModalOpen(true)}
-            onComponentClick={(componentId) => setMetadataModalComponentId(componentId)}
+            onComponentClick={(componentId) => {
+              const weld = fieldWelds.find((w) => w.component_id === componentId);
+              if (weld) {
+                setSelectedWeld(weld);
+                setEditWeldDialogOpen(true);
+              } else {
+                setMetadataModalComponentId(componentId);
+              }
+            }}
           />
         </div>
       </div>
@@ -277,6 +292,18 @@ export function DrawingViewerPage() {
           componentId={metadataModalComponentId}
           open={!!metadataModalComponentId}
           onClose={() => setMetadataModalComponentId(null)}
+        />
+      )}
+
+      {selectedWeld && projectId && (
+        <EditWeldDialog
+          weld={selectedWeld}
+          projectId={projectId}
+          open={editWeldDialogOpen}
+          onOpenChange={(open) => {
+            setEditWeldDialogOpen(open);
+            if (!open) setSelectedWeld(null);
+          }}
         />
       )}
     </div>

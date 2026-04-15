@@ -10,6 +10,7 @@ import { DrawingBulkActions } from '@/components/drawing-table/DrawingBulkAction
 import { DrawingAssignDialog } from '@/components/drawing-table/DrawingAssignDialog'
 import { BulkDeleteBar } from '@/components/drawing-table/BulkDeleteBar'
 import { WelderAssignDialog } from '@/components/field-welds/WelderAssignDialog'
+import { EditWeldDialog } from '@/components/field-welds/EditWeldDialog'
 import { ComponentMetadataModal } from '@/components/component-metadata/ComponentMetadataModal'
 import { AddComponentModal, type CreateManualComponentData } from '@/components/component-metadata/AddComponentModal'
 import { DeleteConfirmationDialog } from '@/components/component-metadata/DeleteConfirmationDialog'
@@ -28,6 +29,7 @@ import { useTestPackages } from '@/hooks/useTestPackages'
 import { useMobileDetection } from '@/hooks/useMobileDetection'
 import { useMobileFilterState } from '@/hooks/useMobileFilterState'
 import { advanceDemoTour } from '@/hooks/useDemoTour'
+import { useFieldWelds, type EnrichedFieldWeld } from '@/hooks/useFieldWelds'
 
 /**
  * Drawing-Centered Drawing Progress Table Page
@@ -61,6 +63,10 @@ export function DrawingComponentTablePage() {
   // Component metadata editing modal state
   const [metadataModalComponentId, setMetadataModalComponentId] = useState<string | null>(null)
 
+  // Field weld edit dialog state (routes field_weld clicks to EditWeldDialog)
+  const [editWeldDialogOpen, setEditWeldDialogOpen] = useState(false)
+  const [selectedWeld, setSelectedWeld] = useState<EnrichedFieldWeld | null>(null)
+
   // Feature 035: Component-level bulk selection and add/delete modal state
   const [selectedComponentIds, setSelectedComponentIds] = useState<Set<string>>(new Set())
   const [addModalDrawingId, setAddModalDrawingId] = useState<string | null>(null)
@@ -70,6 +76,9 @@ export function DrawingComponentTablePage() {
   const { canEditComponents } = usePermissions()
   const retireMutation = useRetireComponents()
   const createMutation = useCreateManualComponent()
+
+  // Field weld lookup — used to route component clicks to EditWeldDialog
+  const { data: fieldWelds = [] } = useFieldWelds({ projectId: selectedProjectId ?? '', enabled: !!selectedProjectId })
 
   // Validated component click handler
   const handleComponentClick = (componentId: string) => {
@@ -81,6 +90,14 @@ export function DrawingComponentTablePage() {
         length: componentId?.length
       })
       // Don't open modal with invalid ID
+      return
+    }
+
+    // Route field welds to EditWeldDialog; everything else to ComponentMetadataModal
+    const weld = fieldWelds.find((w) => w.component_id === componentId)
+    if (weld) {
+      setSelectedWeld(weld)
+      setEditWeldDialogOpen(true)
       return
     }
 
@@ -485,6 +502,19 @@ export function DrawingComponentTablePage() {
             componentId={metadataModalComponentId}
             open={true}
             onClose={() => setMetadataModalComponentId(null)}
+          />
+        )}
+
+        {/* Field Weld Edit Dialog — opens when a field_weld component row is clicked */}
+        {selectedWeld && selectedProjectId && (
+          <EditWeldDialog
+            weld={selectedWeld}
+            projectId={selectedProjectId}
+            open={editWeldDialogOpen}
+            onOpenChange={(open) => {
+              setEditWeldDialogOpen(open)
+              if (!open) setSelectedWeld(null)
+            }}
           />
         )}
 
