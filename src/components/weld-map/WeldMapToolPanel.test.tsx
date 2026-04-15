@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { WeldMapToolPanel } from './WeldMapToolPanel';
 import { useWeldMapToolStore } from '@/stores/useWeldMapToolStore';
@@ -47,9 +47,30 @@ describe('WeldMapToolPanel', () => {
     expect(useWeldMapToolStore.getState().hexSize).toBeGreaterThan(HEX_SIZE.default);
   });
 
-  it('disables Export Weld Map PDF button', () => {
+  it('disables Export Weld Map PDF button when no onExport is provided', () => {
     render(<WeldMapToolPanel projectId="proj1" existingWeldNumbers={[]} />);
     const btn = screen.getByRole('button', { name: /export weld map/i });
+    expect(btn).toBeDisabled();
+  });
+
+  it('enables Export Weld Map PDF button when onExport is provided', () => {
+    const onExport = vi.fn();
+    render(<WeldMapToolPanel projectId="proj1" existingWeldNumbers={[]} onExport={onExport} />);
+    const btn = screen.getByRole('button', { name: /export weld map/i });
+    expect(btn).not.toBeDisabled();
+  });
+
+  it('calls onExport when the Export Weld Map PDF button is clicked', () => {
+    const onExport = vi.fn();
+    render(<WeldMapToolPanel projectId="proj1" existingWeldNumbers={[]} onExport={onExport} />);
+    fireEvent.click(screen.getByRole('button', { name: /export weld map/i }));
+    expect(onExport).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows "Exporting…" and disables button when exporting=true', () => {
+    const onExport = vi.fn();
+    render(<WeldMapToolPanel projectId="proj1" existingWeldNumbers={[]} onExport={onExport} exporting />);
+    const btn = screen.getByRole('button', { name: /exporting/i });
     expect(btn).toBeDisabled();
   });
 

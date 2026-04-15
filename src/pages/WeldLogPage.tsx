@@ -3,7 +3,7 @@
  * QC-focused page displaying all field welds in a flat table with advanced filtering
  */
 
-import { useState, useMemo, useEffect } from 'react'
+import { useState, useMemo, useEffect, useCallback } from 'react'
 import { toast } from 'sonner'
 import { Layout } from '@/components/Layout'
 import { WeldLogFilters } from '@/components/weld-log/WeldLogFilters'
@@ -28,8 +28,12 @@ import { UpdateWeldDialog } from '@/components/field-welds/UpdateWeldDialog'
 import { CreateUnplannedWeldDialog } from '@/components/field-welds/CreateUnplannedWeldDialog'
 import { Button } from '@/components/ui/button'
 import { canCreateFieldWeld } from '@/lib/permissions'
-import { Plus, FileDown, FileSpreadsheet, Search } from 'lucide-react'
+import { Plus, FileDown, FileSpreadsheet, Map, Search } from 'lucide-react'
 import { Input } from '@/components/ui/input'
+import { useDrawings } from '@/hooks/useDrawings'
+import { useDrawingPlacements } from '@/hooks/useDrawingPlacements'
+import { useWeldMapPdfExport } from '@/hooks/useWeldMapPdfExport'
+import { buildWeldMapDrawingInputs } from '@/lib/weld-map/build-pdf-inputs'
 
 export function WeldLogPage() {
   const { user } = useAuth()
@@ -67,6 +71,11 @@ export function WeldLogPage() {
   const { generatePDFPreview, isGenerating: isPDFGenerating } = useWeldLogPDFExport()
   const { previewState, openPreview, closePreview } = usePDFPreviewState()
   const { data: companyLogo } = useOrganizationLogo()
+
+  // Weld Map PDF export
+  const { data: allDrawings = [] } = useDrawings(projectId)
+  const { data: allPlacements = [] } = useDrawingPlacements({ projectId: projectId || undefined })
+  const { exportPdf: exportWeldMapPdfFn, isExporting: isWeldMapExporting } = useWeldMapPdfExport()
 
   // Modal state management (Feature 022 - Phase 4)
   const [selectedWeld, setSelectedWeld] = useState<EnrichedFieldWeld | null>(null)
@@ -244,6 +253,22 @@ export function WeldLogPage() {
     }
   }
 
+  const handleWeldMapExport = useCallback(async () => {
+    if (!currentProject) {
+      toast.error('Project information not available')
+      return
+    }
+
+    const inputs = await buildWeldMapDrawingInputs({
+      drawings: allDrawings,
+      placements: allPlacements,
+      welds,
+    })
+
+    const projectName = currentProject.name.replace(/[^a-zA-Z0-9-_]/g, '-')
+    await exportWeldMapPdfFn(inputs, `weld-map-${projectName}.pdf`)
+  }, [currentProject, allDrawings, allPlacements, welds, exportWeldMapPdfFn])
+
   if (isLoading) {
     return (
       <Layout fixedHeight>
@@ -334,6 +359,16 @@ export function WeldLogPage() {
             >
               <FileSpreadsheet className="h-4 w-4 mr-2" />
               Export Excel
+            </Button>
+            <Button
+              onClick={handleWeldMapExport}
+              disabled={isWeldMapExporting || allDrawings.length === 0}
+              variant="outline"
+              size="sm"
+              className="min-h-[36px]"
+            >
+              <Map className="h-4 w-4 mr-2" />
+              {isWeldMapExporting ? 'Exporting…' : 'Export Weld Map'}
             </Button>
           </div>
 

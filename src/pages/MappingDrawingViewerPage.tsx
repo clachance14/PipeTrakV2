@@ -5,17 +5,21 @@
  * Route: /mapping/drawings/:drawingId
  */
 
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { Loader2, AlertCircle } from 'lucide-react';
 import { useDrawingsWithProgress } from '@/hooks/useDrawingsWithProgress';
 import { useDrawingFile } from '@/hooks/useDrawingFile';
 import { useFieldWelds } from '@/hooks/useFieldWelds';
+import { useDrawingPlacements } from '@/hooks/useDrawingPlacements';
+import { useDrawings } from '@/hooks/useDrawings';
+import { useWeldMapPdfExport } from '@/hooks/useWeldMapPdfExport';
 import { useProject } from '@/contexts/ProjectContext';
 import { PdfCanvas } from '@/components/drawing-viewer/PdfCanvas';
 import { WeldMapToolPanel } from '@/components/weld-map/WeldMapToolPanel';
 import { WeldPlacementLayer } from '@/components/weld-map/WeldPlacementLayer';
 import { findNextWeldNumber } from '@/lib/weld-numbering';
+import { buildWeldMapDrawingInputs } from '@/lib/weld-map/build-pdf-inputs';
 
 export function MappingDrawingViewerPage() {
   const { drawingId } = useParams<{ drawingId: string }>();
@@ -32,6 +36,29 @@ export function MappingDrawingViewerPage() {
   );
 
   const weldsQuery = useFieldWelds({ projectId, enabled: !!projectId });
+
+  // Placements for this drawing (used for export)
+  const { data: drawingPlacements = [] } = useDrawingPlacements({ drawingId: drawingId ?? undefined });
+
+  // All drawings for the project (needed to supply a DrawingRow to buildWeldMapDrawingInputs)
+  const { data: allDrawings = [] } = useDrawings(projectId);
+
+  const { exportPdf, isExporting } = useWeldMapPdfExport();
+
+  const handleExport = useCallback(async () => {
+    if (!drawing) return;
+    // Filter to the single active drawing so the export only covers this page
+    const activeDrawing = allDrawings.find((d) => d.id === drawing.id);
+    if (!activeDrawing) return;
+
+    const inputs = await buildWeldMapDrawingInputs({
+      drawings: [activeDrawing],
+      placements: drawingPlacements,
+      welds: weldsQuery.data ?? [],
+    });
+
+    await exportPdf(inputs, `weld-map-${drawing.drawing_no_raw}.pdf`);
+  }, [drawing, allDrawings, drawingPlacements, weldsQuery.data, exportPdf]);
 
   const existingWeldNumbers = useMemo(
     () =>
@@ -142,6 +169,8 @@ export function MappingDrawingViewerPage() {
           <WeldMapToolPanel
             projectId={projectId}
             existingWeldNumbers={existingWeldNumbers}
+            onExport={handleExport}
+            exporting={isExporting}
           />
         </div>
       </div>
