@@ -13,7 +13,8 @@ import {
   ChevronLeft,
   ChevronRight,
   BarChart3,
-  Sliders
+  Sliders,
+  MapPin
 } from 'lucide-react';
 import { useSidebarStore } from '@/stores/useSidebarStore';
 import { PermissionGate } from '@/components/PermissionGate';
@@ -71,6 +72,7 @@ export function Sidebar() {
         { path: '/welders', label: 'Welders', icon: Wrench },
         { path: '/weld-log', label: 'Weld Log', icon: ClipboardCheck, tourId: 'nav-weld-log' },
         { path: '/needs-review', label: 'Needs Review', icon: AlertCircle },
+        { path: '/mapping', label: 'Mapping', icon: MapPin },
       ],
     },
     {

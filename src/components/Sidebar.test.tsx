@@ -71,12 +71,20 @@ describe('Sidebar', () => {
       expect(within(projectGroup).getByText('Test Packages')).toBeInTheDocument()
     })
 
-    it('renders QC group with Welders, Weld Log, Needs Review', () => {
+    it('renders QC group with Welders, Weld Log, Needs Review, Mapping', () => {
       renderSidebar()
       const qcGroup = screen.getByRole('group', { name: 'QC' })
       expect(within(qcGroup).getByText('Welders')).toBeInTheDocument()
       expect(within(qcGroup).getByText('Weld Log')).toBeInTheDocument()
       expect(within(qcGroup).getByText('Needs Review')).toBeInTheDocument()
+      expect(within(qcGroup).getByText('Mapping')).toBeInTheDocument()
+    })
+
+    it('renders Mapping link pointing to /mapping in QC group', () => {
+      renderSidebar()
+      const qcGroup = screen.getByRole('group', { name: 'QC' })
+      const mappingLink = within(qcGroup).getByRole('link', { name: /mapping/i })
+      expect(mappingLink).toHaveAttribute('href', '/mapping')
     })
 
     it('renders TOOLS group with Reports, Imports', () => {
