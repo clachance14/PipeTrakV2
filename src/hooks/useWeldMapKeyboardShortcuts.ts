@@ -8,6 +8,10 @@ export interface WeldMapShortcutsParams {
   onZoomOut: () => void;
   onZoomReset: () => void;
   onShowHelp: () => void;
+  /** Navigate to the previous drawing in sorted order. No-op when already at the first. */
+  onPrevDrawing?: () => void;
+  /** Navigate to the next drawing in sorted order. No-op when already at the last. */
+  onNextDrawing?: () => void;
 }
 
 /** Returns true if the event originated from an editable element (input, textarea, select, or contenteditable). */
@@ -26,7 +30,7 @@ function isEditableTarget(e: KeyboardEvent): boolean {
  * Shortcuts do NOT fire when the user is editing in an input/textarea/select/contenteditable.
  */
 export function useWeldMapKeyboardShortcuts(params: WeldMapShortcutsParams): void {
-  const { mapWeldsMode, onZoomIn, onZoomOut, onZoomReset, onShowHelp } = params;
+  const { mapWeldsMode, onZoomIn, onZoomOut, onZoomReset, onShowHelp, onPrevDrawing, onNextDrawing } = params;
 
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent): void {
@@ -98,6 +102,19 @@ export function useWeldMapKeyboardShortcuts(params: WeldMapShortcutsParams): voi
           onShowHelp();
           break;
 
+        // Drawing navigation
+        // Note: if the user is mid-drag in WeldPlacementLayer these will still fire;
+        // that's an acceptable known limitation (releasing the drag navigates away).
+        case 'ArrowLeft':
+          e.preventDefault();
+          onPrevDrawing?.();
+          break;
+
+        case 'ArrowRight':
+          e.preventDefault();
+          onNextDrawing?.();
+          break;
+
         default:
           break;
       }
@@ -107,5 +124,5 @@ export function useWeldMapKeyboardShortcuts(params: WeldMapShortcutsParams): voi
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [mapWeldsMode, onZoomIn, onZoomOut, onZoomReset, onShowHelp]);
+  }, [mapWeldsMode, onZoomIn, onZoomOut, onZoomReset, onShowHelp, onPrevDrawing, onNextDrawing]);
 }

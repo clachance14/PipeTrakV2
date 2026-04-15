@@ -26,6 +26,8 @@ describe('useWeldMapKeyboardShortcuts', () => {
   const onZoomOut = vi.fn();
   const onZoomReset = vi.fn();
   const onShowHelp = vi.fn();
+  const onPrevDrawing = vi.fn();
+  const onNextDrawing = vi.fn();
 
   const defaultParams = {
     mapWeldsMode: true,
@@ -33,6 +35,8 @@ describe('useWeldMapKeyboardShortcuts', () => {
     onZoomOut,
     onZoomReset,
     onShowHelp,
+    onPrevDrawing,
+    onNextDrawing,
   };
 
   beforeEach(() => {
@@ -136,6 +140,57 @@ describe('useWeldMapKeyboardShortcuts', () => {
     renderHook(() => useWeldMapKeyboardShortcuts(defaultParams));
     dispatch('?');
     expect(onShowHelp).toHaveBeenCalledTimes(1);
+  });
+
+  // ── Drawing navigation ──────────────────────────────────────────────────────
+
+  it('ArrowLeft calls onPrevDrawing', () => {
+    renderHook(() => useWeldMapKeyboardShortcuts(defaultParams));
+    dispatch('ArrowLeft');
+    expect(onPrevDrawing).toHaveBeenCalledTimes(1);
+  });
+
+  it('ArrowRight calls onNextDrawing', () => {
+    renderHook(() => useWeldMapKeyboardShortcuts(defaultParams));
+    dispatch('ArrowRight');
+    expect(onNextDrawing).toHaveBeenCalledTimes(1);
+  });
+
+  it('ArrowLeft is a no-op when onPrevDrawing is not provided', () => {
+    const paramsWithoutNav = {
+      mapWeldsMode: true,
+      onZoomIn,
+      onZoomOut,
+      onZoomReset,
+      onShowHelp,
+    };
+    // Should not throw
+    renderHook(() => useWeldMapKeyboardShortcuts(paramsWithoutNav));
+    expect(() => dispatch('ArrowLeft')).not.toThrow();
+    expect(onPrevDrawing).not.toHaveBeenCalled();
+  });
+
+  it('ArrowRight is a no-op when onNextDrawing is not provided', () => {
+    const paramsWithoutNav = {
+      mapWeldsMode: true,
+      onZoomIn,
+      onZoomOut,
+      onZoomReset,
+      onShowHelp,
+    };
+    renderHook(() => useWeldMapKeyboardShortcuts(paramsWithoutNav));
+    expect(() => dispatch('ArrowRight')).not.toThrow();
+    expect(onNextDrawing).not.toHaveBeenCalled();
+  });
+
+  it('ArrowLeft does NOT fire when in an <input>', () => {
+    renderHook(() => useWeldMapKeyboardShortcuts(defaultParams));
+    const input = document.createElement('input');
+    document.body.appendChild(input);
+    input.focus();
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+    expect(onPrevDrawing).not.toHaveBeenCalled();
+    document.body.removeChild(input);
   });
 
   // ── Undo / Redo stubs ───────────────────────────────────────────────────────

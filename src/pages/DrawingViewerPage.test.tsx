@@ -13,7 +13,7 @@ import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import type { ReactNode } from 'react';
 import { DrawingViewerPage } from './DrawingViewerPage';
 
-// ── Minimal drawing fixture ──────────────────────────────────────────────────
+// ── Minimal drawing fixtures ─────────────────────────────────────────────────
 const DRAWING = {
   id: 'd1',
   project_id: 'proj1',
@@ -37,6 +37,16 @@ const DRAWING = {
   completed_components: 0,
   total_budgeted_manhours: 0,
   total_earned_manhours: 0,
+};
+
+/** A second drawing used for drawing-nav tests */
+const DRAWING_2 = {
+  ...DRAWING,
+  id: 'd2',
+  drawing_no_raw: 'ISO-002',
+  drawing_no_norm: 'ISO-002',
+  file_path: 'proj1/iso-002.pdf',
+  source_page: 1,
 };
 
 // ── Minimal field-weld component (appears in the sidebar) ────────────────────
@@ -345,5 +355,76 @@ describe('DrawingViewerPage – field-weld edit routing', () => {
 
     // The stub clicks 'comp-fw-1' by default; we can't easily change it in the same describe
     // This test is intentionally left as documentation only - covered by the first test's negative assertion
+  });
+});
+
+// ── Drawing navigation cluster ────────────────────────────────────────────────
+
+describe('DrawingViewerPage – drawing navigation cluster', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    // Reset to two-drawing list for all tests in this suite
+    vi.mock('@/hooks/useDrawingsWithProgress', () => ({
+      useDrawingsWithProgress: () => ({ data: [DRAWING, DRAWING_2], isLoading: false }),
+    }));
+  });
+
+  it('renders the drawing nav cluster when there are multiple drawings', () => {
+    wrap(<DrawingViewerPage />);
+    expect(screen.getByTestId('drawing-nav-cluster')).toBeInTheDocument();
+  });
+
+  it('shows Drawing 1/2 for the first drawing', () => {
+    wrap(<DrawingViewerPage />);
+    expect(screen.getByTestId('drawing-nav-label')).toHaveTextContent('Drawing 1/2');
+  });
+
+  it('prev button is disabled when on the first drawing', () => {
+    wrap(<DrawingViewerPage />);
+    const prevBtn = screen.getByTestId('prev-drawing-btn');
+    expect(prevBtn).toBeDisabled();
+  });
+
+  it('next button is enabled when a next drawing exists', () => {
+    wrap(<DrawingViewerPage />);
+    const nextBtn = screen.getByTestId('next-drawing-btn');
+    expect(nextBtn).not.toBeDisabled();
+  });
+
+  it('clicking the enabled next drawing button does not throw', () => {
+    // The next button should be enabled (d2 comes after d1 in sorted order).
+    // We can't easily capture MemoryRouter's navigate directly, so we verify
+    // the button is enabled and that clicking it does not throw.
+    wrap(<DrawingViewerPage />);
+    const nextBtn = screen.getByTestId('next-drawing-btn');
+    expect(nextBtn).not.toBeDisabled();
+    expect(() => fireEvent.click(nextBtn)).not.toThrow();
+  });
+
+  it('hovering the next button fires prefetchQuery for the next drawing', () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const prefetchSpy = vi.spyOn(qc, 'prefetchQuery').mockResolvedValue(undefined);
+
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/projects/proj1/drawings/d1/viewer']}>
+          <Routes>
+            <Route path="/projects/:projectId/drawings/:drawingId/viewer" element={<DrawingViewerPage />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    const nextBtn = screen.getByTestId('next-drawing-btn');
+    fireEvent.mouseEnter(nextBtn);
+
+    // Two prefetchQuery calls: one for the signed URL, one for placements
+    expect(prefetchSpy).toHaveBeenCalledTimes(2);
+    expect(prefetchSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ queryKey: ['drawing-file', DRAWING_2.file_path] }),
+    );
+    expect(prefetchSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ queryKey: ['drawing-placements', { drawingId: DRAWING_2.id, projectId: undefined }] }),
+    );
   });
 });

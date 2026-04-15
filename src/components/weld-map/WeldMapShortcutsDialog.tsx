@@ -48,8 +48,8 @@ const SHORTCUT_GROUPS: ShortcutGroup[] = [
   {
     category: 'Drawing navigation',
     shortcuts: [
-      { keys: ['←'], description: 'Previous drawing (coming soon)' },
-      { keys: ['→'], description: 'Next drawing (coming soon)' },
+      { keys: ['←'], description: 'Previous drawing' },
+      { keys: ['→'], description: 'Next drawing' },
     ],
   },
   {

@@ -7,6 +7,7 @@
 
 import { useState, useCallback, useEffect, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
   ZoomIn,
@@ -16,7 +17,11 @@ import {
   Loader2,
   AlertCircle,
   MapPin,
+  ArrowLeftCircle,
+  ArrowRightCircle,
 } from 'lucide-react';
+import { supabase } from '@/lib/supabase';
+import type { DrawingRow } from '@/types/drawing-table.types';
 import { useDrawingsWithProgress } from '@/hooks/useDrawingsWithProgress';
 import { useDrawingFile } from '@/hooks/useDrawingFile';
 import { usePermissions } from '@/hooks/usePermissions';
@@ -56,6 +61,7 @@ export function DrawingViewerPage() {
   const [mapWeldsMode, setMapWeldsMode] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
 
+  const queryClient = useQueryClient();
   const { canEditComponents } = usePermissions();
   const { user } = useAuth();
   const createMutation = useCreateManualComponent();
@@ -83,6 +89,77 @@ export function DrawingViewerPage() {
   // The drawing record for the currently viewed page
   const activeDrawingId = pageMap.get(currentPage) ?? drawingId ?? '';
   const activeDrawing = drawings?.find((d) => d.id === activeDrawingId) ?? drawing;
+
+  // ── Drawing-level navigation ─────────────────────────────────────────────────
+  // Sorted list of all non-retired drawings in the project (natural sort by drawing_no_norm).
+  const sortedDrawings = useMemo(
+    () =>
+      (drawings ?? [])
+        .filter((d) => !d.is_retired)
+        .sort((a, b) =>
+          a.drawing_no_norm.localeCompare(b.drawing_no_norm, undefined, { numeric: true }),
+        ),
+    [drawings],
+  );
+  const currentIndex = sortedDrawings.findIndex((d) => d.id === activeDrawingId);
+  const prevDrawing: DrawingRow | null = currentIndex > 0 ? sortedDrawings[currentIndex - 1] ?? null : null;
+  const nextDrawing: DrawingRow | null =
+    currentIndex >= 0 && currentIndex < sortedDrawings.length - 1
+      ? sortedDrawings[currentIndex + 1] ?? null
+      : null;
+
+  /**
+   * Preloads a drawing's signed URL and placements into the TanStack Query cache so
+   * navigation feels instant. Called on hover of the prev/next buttons.
+   */
+  const prefetchDrawing = useCallback(
+    (d: DrawingRow | null) => {
+      if (!d) return;
+
+      if (d.file_path) {
+        void queryClient.prefetchQuery({
+          queryKey: ['drawing-file', d.file_path],
+          queryFn: async () => {
+            const { data, error } = await supabase.storage
+              .from('drawing-pdfs')
+              .createSignedUrl(d.file_path!, 3600);
+            if (error) throw new Error(`Failed to get signed URL: ${error.message}`);
+            if (!data?.signedUrl) throw new Error('No signed URL returned');
+            return { signedUrl: data.signedUrl };
+          },
+          staleTime: 30 * 60 * 1000,
+        });
+      }
+
+      void queryClient.prefetchQuery({
+        queryKey: ['drawing-placements', { drawingId: d.id, projectId: undefined }],
+        queryFn: async () => {
+          const { data, error } = await supabase
+            .from('drawing_placements')
+            .select('*')
+            .eq('drawing_id', d.id);
+          if (error) throw new Error(error.message);
+          return data ?? [];
+        },
+      });
+    },
+    [queryClient],
+  );
+
+  const goToDrawing = useCallback(
+    (d: DrawingRow) => {
+      navigate(`/projects/${projectId}/drawings/${d.id}/viewer`);
+    },
+    [navigate, projectId],
+  );
+
+  const handlePrevDrawing = useCallback(() => {
+    if (prevDrawing) goToDrawing(prevDrawing);
+  }, [prevDrawing, goToDrawing]);
+
+  const handleNextDrawing = useCallback(() => {
+    if (nextDrawing) goToDrawing(nextDrawing);
+  }, [nextDrawing, goToDrawing]);
 
   // Map Welds mode: placements + all drawings for export (only fetched when mode is active)
   const { data: drawingPlacements = [] } = useDrawingPlacements({
@@ -181,6 +258,8 @@ export function DrawingViewerPage() {
     onZoomOut: handleZoomOut,
     onZoomReset: () => setZoom(1),
     onShowHelp: () => setShortcutsOpen(true),
+    onPrevDrawing: handlePrevDrawing,
+    onNextDrawing: handleNextDrawing,
   });
 
   // Build metadata chips for the second toolbar line
@@ -264,6 +343,39 @@ export function DrawingViewerPage() {
                 onClick={() => setCurrentPage((p) => Math.min(p + 1, pageCount))}
               >
                 <ChevronRight className="h-4 w-4" />
+              </Button>
+            </div>
+          )}
+
+          {/* Drawing-level navigation: ◀ Drawing N/M ▶ */}
+          {sortedDrawings.length > 1 && (
+            <div className="flex items-center gap-1" data-testid="drawing-nav-cluster">
+              <Button
+                variant="outline"
+                size="icon"
+                className="h-8 w-8"
+                disabled={!prevDrawing}
+                aria-label="Previous drawing"
+                data-testid="prev-drawing-btn"
+                onClick={handlePrevDrawing}
+                onMouseEnter={() => prefetchDrawing(prevDrawing)}
+              >
+                <ArrowLeftCircle className="h-4 w-4" />
+              </Button>
+              <span className="text-xs text-gray-600 w-24 text-center" data-testid="drawing-nav-label">
+                Drawing {currentIndex >= 0 ? currentIndex + 1 : '–'}/{sortedDrawings.length}
+              </span>
+              <Button
+                variant="outline"
+                size="icon"
+                className="h-8 w-8"
+                disabled={!nextDrawing}
+                aria-label="Next drawing"
+                data-testid="next-drawing-btn"
+                onClick={handleNextDrawing}
+                onMouseEnter={() => prefetchDrawing(nextDrawing)}
+              >
+                <ArrowRightCircle className="h-4 w-4" />
               </Button>
             </div>
           )}
