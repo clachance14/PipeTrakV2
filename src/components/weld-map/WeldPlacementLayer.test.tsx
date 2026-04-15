@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { WeldPlacementLayer } from './WeldPlacementLayer';
 import { useWeldMapToolStore } from '@/stores/useWeldMapToolStore';
-import { HEX_SIZE } from '@/lib/weld-map/constants';
+import { HEX_SIZE, REPAIR_OFFSET_PX } from '@/lib/weld-map/constants';
 
 // Mock the create mutation hook
 const mockCreateMutate = vi.fn();
@@ -467,5 +467,331 @@ describe('WeldPlacementLayer — popover', () => {
     const popoverWrappers = container.querySelectorAll('[data-testid="popover-wrapper"]');
     expect(popoverWrappers[0]?.getAttribute('data-open')).toBe('false');
     expect(popoverWrappers[1]?.getAttribute('data-open')).toBe('true');
+  });
+});
+
+// ---- Helpers used by repair + status tests --------------------------------
+
+/** A minimal placement for fw1 (parent weld). */
+const parentPlacement = {
+  id: 'p1',
+  drawing_id: 'd1',
+  project_id: 'proj1',
+  target_type: 'field_weld',
+  target_id: 'fw-parent',
+  position_x: 0.5,
+  position_y: 0.5,
+  symbol_x: 0.5,
+  symbol_y: 0.5,
+  shape: 'hexagon-pointy',
+  created_at: '',
+  updated_at: '',
+  created_by: '',
+};
+
+/** Factory for a minimal EnrichedFieldWeld */
+function makeWeld(overrides: Partial<{
+  id: string;
+  status: 'active' | 'accepted' | 'rejected';
+  nde_required: boolean;
+  nde_result: 'PASS' | 'FAIL' | 'PENDING' | null;
+  is_repair: boolean;
+  original_weld_id: string | null;
+  created_at: string;
+  weld_number: string;
+}> = {}) {
+  return {
+    id: overrides.id ?? 'fw-parent',
+    component_id: 'c1',
+    project_id: 'proj1',
+    weld_type: 'BW',
+    weld_size: null,
+    schedule: null,
+    base_metal: null,
+    spec: null,
+    welder_id: null,
+    date_welded: null,
+    nde_required: overrides.nde_required ?? false,
+    nde_type: null,
+    nde_result: overrides.nde_result ?? null,
+    nde_date: null,
+    nde_notes: null,
+    status: overrides.status ?? 'active',
+    original_weld_id: overrides.original_weld_id ?? null,
+    is_repair: overrides.is_repair ?? false,
+    is_unplanned: false,
+    notes: null,
+    created_at: overrides.created_at ?? '2024-01-01T00:00:00Z',
+    updated_at: '2024-01-01T00:00:00Z',
+    component: {
+      id: 'c1',
+      identity_key: { weld_number: overrides.weld_number ?? 'W-001' },
+      drawing_id: 'd1',
+      type: 'field_weld',
+      percent_complete: 0,
+      current_milestones: {},
+      area_id: null,
+      system_id: null,
+      test_package_id: null,
+    },
+    drawing: { id: 'd1', drawing_no_norm: 'DWG-001', project_id: 'proj1' },
+    welder: null,
+    area: null,
+    system: null,
+    test_package: null,
+    identityDisplay: overrides.weld_number ?? 'W-001',
+  };
+}
+
+describe('WeldPlacementLayer — repair hexagons', () => {
+  beforeEach(() => {
+    useWeldMapToolStore.setState({ isActive: false, hexSize: HEX_SIZE.default, pickedGap: null });
+  });
+
+  it('renders 3 hexagons for 1 parent + 2 repairs on the same placement', async () => {
+    const { useDrawingPlacements } = await import('@/hooks/useDrawingPlacements');
+    const { useFieldWelds } = await import('@/hooks/useFieldWelds');
+
+    const parentWeld = makeWeld({ id: 'fw-parent', weld_number: 'W-001' });
+    const repair1 = makeWeld({
+      id: 'fw-r1',
+      is_repair: true,
+      original_weld_id: 'fw-parent',
+      weld_number: 'W-001.1',
+      created_at: '2024-01-02T00:00:00Z',
+    });
+    const repair2 = makeWeld({
+      id: 'fw-r2',
+      is_repair: true,
+      original_weld_id: 'fw-parent',
+      weld_number: 'W-001.2',
+      created_at: '2024-01-03T00:00:00Z',
+    });
+
+    (useDrawingPlacements as ReturnType<typeof vi.fn>).mockReturnValueOnce({
+      data: [parentPlacement],
+      isLoading: false,
+      isError: false,
+    });
+    (useFieldWelds as ReturnType<typeof vi.fn>).mockReturnValueOnce({
+      data: [parentWeld, repair1, repair2],
+      isLoading: false,
+      isError: false,
+    });
+
+    const { container } = render(
+      <WeldPlacementLayer drawingId="d1" projectId="proj1" canvasWidth={1000} canvasHeight={1000} />,
+      { wrapper },
+    );
+
+    const hexagons = container.querySelectorAll('[data-testid="weld-hexagon"]');
+    expect(hexagons.length).toBe(3);
+  });
+
+  it('repairs are ordered by created_at: earliest repair gets index=1 (smallest offset)', async () => {
+    const { useDrawingPlacements } = await import('@/hooks/useDrawingPlacements');
+    const { useFieldWelds } = await import('@/hooks/useFieldWelds');
+
+    const canvasSize = 1000;
+    // parent symbol at (0.3, 0.3), dot at (0.5, 0.5) — leader is visible
+    // repair1 (earlier): index=1 → symbol at (0.3 + 20/1000, 0.3 + 20/1000) = (0.32, 0.32)
+    // repair2 (later):   index=2 → symbol at (0.3 + 40/1000, 0.3 + 40/1000) = (0.34, 0.34)
+    const parentSymX = 0.3;
+    const parentDotX = 0.5;
+    const expectedParentLineX2 = parentSymX * canvasSize; // 300
+    const expectedR1SymX = (parentSymX + REPAIR_OFFSET_PX / canvasSize) * canvasSize; // 320
+    const expectedR2SymX = (parentSymX + (REPAIR_OFFSET_PX * 2) / canvasSize) * canvasSize; // 340
+
+    const placementWithOffset = {
+      ...parentPlacement,
+      position_x: parentDotX,
+      position_y: parentDotX,
+      symbol_x: parentSymX,
+      symbol_y: parentSymX,
+    };
+
+    const parentWeld = makeWeld({ id: 'fw-parent', weld_number: 'W-001' });
+    const repair1 = makeWeld({
+      id: 'fw-r1',
+      is_repair: true,
+      original_weld_id: 'fw-parent',
+      weld_number: 'W-001.1',
+      created_at: '2024-01-02T00:00:00Z', // earlier → index=1
+    });
+    const repair2 = makeWeld({
+      id: 'fw-r2',
+      is_repair: true,
+      original_weld_id: 'fw-parent',
+      weld_number: 'W-001.2',
+      created_at: '2024-01-03T00:00:00Z', // later → index=2
+    });
+
+    (useDrawingPlacements as ReturnType<typeof vi.fn>).mockReturnValueOnce({
+      data: [placementWithOffset],
+      isLoading: false,
+      isError: false,
+    });
+    (useFieldWelds as ReturnType<typeof vi.fn>).mockReturnValueOnce({
+      data: [parentWeld, repair1, repair2],
+      isLoading: false,
+      isError: false,
+    });
+
+    const { container } = render(
+      <WeldPlacementLayer drawingId="d1" projectId="proj1" canvasWidth={canvasSize} canvasHeight={canvasSize} />,
+      { wrapper },
+    );
+
+    // Collect all leader line x2 values
+    const lines = container.querySelectorAll('line');
+    const lineX2s = Array.from(lines).map((l) => Number(l.getAttribute('x2')));
+
+    // Parent line ends at 300, repair1 (earliest, index=1) at 320, repair2 (later, index=2) at 340
+    expect(lineX2s).toContain(expectedParentLineX2);
+    expect(lineX2s).toContain(expectedR1SymX);
+    expect(lineX2s).toContain(expectedR2SymX);
+  });
+
+  it('repair hexagons show the REPAIR weld number (not parent)', async () => {
+    const { useDrawingPlacements } = await import('@/hooks/useDrawingPlacements');
+    const { useFieldWelds } = await import('@/hooks/useFieldWelds');
+
+    const parentWeld = makeWeld({ id: 'fw-parent', weld_number: 'W-001' });
+    const repair1 = makeWeld({
+      id: 'fw-r1',
+      is_repair: true,
+      original_weld_id: 'fw-parent',
+      weld_number: 'W-001.1',
+      created_at: '2024-01-02T00:00:00Z',
+    });
+
+    (useDrawingPlacements as ReturnType<typeof vi.fn>).mockReturnValueOnce({
+      data: [parentPlacement],
+      isLoading: false,
+      isError: false,
+    });
+    (useFieldWelds as ReturnType<typeof vi.fn>).mockReturnValueOnce({
+      data: [parentWeld, repair1],
+      isLoading: false,
+      isError: false,
+    });
+
+    render(
+      <WeldPlacementLayer drawingId="d1" projectId="proj1" canvasWidth={1000} canvasHeight={1000} />,
+      { wrapper },
+    );
+
+    // WeldHexagon strips "W-" prefix and leading zeros, so "W-001.1" -> "1.1"
+    expect(screen.getByText('1.1')).toBeInTheDocument();
+    // Parent shows "1"
+    expect(screen.getByText('1')).toBeInTheDocument();
+  });
+
+  it('repair hexagons render with popover wrappers in non-readOnly mode', async () => {
+    const { useDrawingPlacements } = await import('@/hooks/useDrawingPlacements');
+    const { useFieldWelds } = await import('@/hooks/useFieldWelds');
+
+    const parentWeld = makeWeld({ id: 'fw-parent', weld_number: 'W-001' });
+    const repair1 = makeWeld({
+      id: 'fw-r1',
+      is_repair: true,
+      original_weld_id: 'fw-parent',
+      weld_number: 'W-001.1',
+      created_at: '2024-01-02T00:00:00Z',
+    });
+
+    (useDrawingPlacements as ReturnType<typeof vi.fn>).mockReturnValueOnce({
+      data: [parentPlacement],
+      isLoading: false,
+      isError: false,
+    });
+    (useFieldWelds as ReturnType<typeof vi.fn>).mockReturnValueOnce({
+      data: [parentWeld, repair1],
+      isLoading: false,
+      isError: false,
+    });
+
+    const { container } = render(
+      <WeldPlacementLayer drawingId="d1" projectId="proj1" canvasWidth={1000} canvasHeight={1000} readOnly={false} />,
+      { wrapper },
+    );
+
+    // 2 hexagons (parent + repair), both in popover wrappers
+    const popoverWrappers = container.querySelectorAll('[data-testid="popover-wrapper"]');
+    expect(popoverWrappers.length).toBe(2);
+  });
+});
+
+describe('WeldPlacementLayer — computeWeldStatus wiring', () => {
+  it('uses computeWeldStatus to set status: pending_nde for nde_required + no result', async () => {
+    const { useDrawingPlacements } = await import('@/hooks/useDrawingPlacements');
+    const { useFieldWelds } = await import('@/hooks/useFieldWelds');
+
+    const pendingWeld = makeWeld({
+      id: 'fw-pending',
+      weld_number: 'W-010',
+      nde_required: true,
+      nde_result: null,
+      status: 'active',
+    });
+
+    (useDrawingPlacements as ReturnType<typeof vi.fn>).mockReturnValueOnce({
+      data: [{
+        ...parentPlacement,
+        id: 'p-pending',
+        target_id: 'fw-pending',
+      }],
+      isLoading: false,
+      isError: false,
+    });
+    (useFieldWelds as ReturnType<typeof vi.fn>).mockReturnValueOnce({
+      data: [pendingWeld],
+      isLoading: false,
+      isError: false,
+    });
+
+    const { container } = render(
+      <WeldPlacementLayer drawingId="d1" projectId="proj1" canvasWidth={1000} canvasHeight={1000} />,
+      { wrapper },
+    );
+
+    // STATUS_COLORS.pending_nde.hex = '#D97706' (amber) is used as stroke on the polygon
+    const polygon = container.querySelector('polygon');
+    expect(polygon?.getAttribute('stroke')).toBe('#D97706');
+  });
+
+  it('uses computeWeldStatus to set status: accepted for accepted weld', async () => {
+    const { useDrawingPlacements } = await import('@/hooks/useDrawingPlacements');
+    const { useFieldWelds } = await import('@/hooks/useFieldWelds');
+
+    const acceptedWeld = makeWeld({
+      id: 'fw-accepted',
+      weld_number: 'W-020',
+      status: 'accepted',
+    });
+
+    (useDrawingPlacements as ReturnType<typeof vi.fn>).mockReturnValueOnce({
+      data: [{
+        ...parentPlacement,
+        id: 'p-accepted',
+        target_id: 'fw-accepted',
+      }],
+      isLoading: false,
+      isError: false,
+    });
+    (useFieldWelds as ReturnType<typeof vi.fn>).mockReturnValueOnce({
+      data: [acceptedWeld],
+      isLoading: false,
+      isError: false,
+    });
+
+    const { container } = render(
+      <WeldPlacementLayer drawingId="d1" projectId="proj1" canvasWidth={1000} canvasHeight={1000} />,
+      { wrapper },
+    );
+
+    // STATUS_COLORS.accepted.hex = '#16A34A' (green)
+    const polygon = container.querySelector('polygon');
+    expect(polygon?.getAttribute('stroke')).toBe('#16A34A');
   });
 });
