@@ -50,6 +50,80 @@ type RepositionDragState = {
 /** Threshold in normalized space (0-1) to distinguish click from drag. ~2px on a 1000px canvas. */
 const DRAG_THRESHOLD = 0.002;
 
+// ---------------------------------------------------------------------------
+// PlacedHexagon — module-level helper component with fully explicit props.
+// Renders a single hexagon (parent or repair) wrapped in a popover when editable.
+// ---------------------------------------------------------------------------
+
+interface PlacedHexagonProps {
+  weld: EnrichedFieldWeld;
+  symbolX: number;
+  symbolY: number;
+  hexSize: number;
+  weldNumber: string;
+  welderStencil: string;
+  /** Unique key used for the popover open/close state, e.g. `p.id:parent`. */
+  popoverKey: string;
+  /** Only the parent placement is draggable; repairs are not. */
+  draggable: boolean;
+  readOnly: boolean;
+  openPopoverId: string | null;
+  onOpenPopoverChange: (id: string | null) => void;
+  onHexMouseDown?: (e: React.MouseEvent) => void;
+  projectId: string;
+}
+
+function PlacedHexagon({
+  weld,
+  symbolX,
+  symbolY,
+  hexSize,
+  weldNumber,
+  welderStencil,
+  popoverKey,
+  draggable,
+  readOnly,
+  openPopoverId,
+  onOpenPopoverChange,
+  onHexMouseDown,
+  projectId,
+}: PlacedHexagonProps): JSX.Element {
+  const hexGroup = (
+    <g
+      key={`hex-${popoverKey}`}
+      transform={`translate(${symbolX - hexSize / 2}, ${symbolY - hexSize / 2})`}
+      onMouseDown={draggable ? onHexMouseDown : undefined}
+      style={{ cursor: readOnly ? 'default' : draggable ? 'grab' : 'pointer' }}
+      pointerEvents="all"
+    >
+      <WeldHexagon
+        size={hexSize}
+        weldNumber={weldNumber}
+        welderStencil={welderStencil}
+        status={computeWeldStatus(weld)}
+      />
+    </g>
+  );
+
+  if (readOnly) return hexGroup;
+
+  return (
+    <WeldHexagonPopover
+      key={`popover-${popoverKey}`}
+      weld={weld}
+      projectId={projectId}
+      open={openPopoverId === popoverKey}
+      onOpenChange={(next) => onOpenPopoverChange(next ? popoverKey : null)}
+    >
+      {hexGroup}
+    </WeldHexagonPopover>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// WeldPlacementLayer
+// ---------------------------------------------------------------------------
+
 export function WeldPlacementLayer({
   drawingId,
   projectId,
@@ -235,58 +309,28 @@ export function WeldPlacementLayer({
           (weld.component?.identity_key as { weld_number?: string } | undefined)?.weld_number ?? '';
         const welderStencil = weld.welder?.stencil ?? '';
 
-        /** Render a single hexagon (parent or repair) wrapped in popover if editable. */
-        const renderHexagon = (
-          hexWeld: EnrichedFieldWeld,
-          hexSymX: number,
-          hexSymY: number,
-          hexWeldNumber: string,
-          hexWelderStencil: string,
-          /** Key suffix to make React keys unique within this placement group */
-          keySuffix: string,
-          /** Only the parent placement is draggable; repairs are not */
-          draggable: boolean,
-        ) => {
-          const hexGroup = (
-            <g
-              key={`hex-${keySuffix}`}
-              transform={`translate(${hexSymX - hexSize / 2}, ${hexSymY - hexSize / 2})`}
-              onMouseDown={
-                draggable
-                  ? makeHexMouseDown(p.id, `${p.id}:${keySuffix}`, p.symbol_x, p.symbol_y)
-                  : undefined
-              }
-              style={{ cursor: readOnly ? 'default' : draggable ? 'grab' : 'pointer' }}
-              pointerEvents="all"
-            >
-              <WeldHexagon
-                size={hexSize}
-                weldNumber={hexWeldNumber}
-                welderStencil={hexWelderStencil}
-                status={computeWeldStatus(hexWeld)}
-              />
-            </g>
-          );
-
-          if (readOnly) return hexGroup;
-
-          return (
-            <WeldHexagonPopover
-              key={`popover-${keySuffix}`}
-              weld={hexWeld}
-              projectId={projectId}
-              open={openPopoverId === `${p.id}:${keySuffix}`}
-              onOpenChange={(next) =>
-                setOpenPopoverId(next ? `${p.id}:${keySuffix}` : null)
-              }
-            >
-              {hexGroup}
-            </WeldHexagonPopover>
-          );
-        };
-
-        // Repairs attached to this placement's weld (sorted by created_at ascending)
+        // Repairs attached to this placement's weld (sorted by created_at ascending).
+        // Pre-compute pixel positions once so both leader lines and hexagons share the
+        // same values — avoids calling computeRepairSymbolPosition twice per repair.
         const repairs = repairsByParent.get(weld.id) ?? [];
+        const repairItems = repairs.map((repair, idx) => {
+          const repairPos = computeRepairSymbolPosition({
+            parentSymbolX: p.symbol_x,
+            parentSymbolY: p.symbol_y,
+            repairIndex: idx + 1,
+            canvasWidth,
+            canvasHeight,
+          });
+          return {
+            repair,
+            repairSymX: repairPos.x * canvasWidth,
+            repairSymY: repairPos.y * canvasHeight,
+            weldNumber:
+              (repair.component?.identity_key as { weld_number?: string } | undefined)?.weld_number ?? '',
+            welderStencil: repair.welder?.stencil ?? '',
+            popoverKey: `repair-${repair.id}`,
+          };
+        });
 
         return (
           <g key={p.id} data-testid="weld-placement">
@@ -296,58 +340,55 @@ export function WeldPlacementLayer({
             )}
 
             {/* Leader lines from dot to each repair symbol */}
-            {repairs.map((repair, idx) => {
-              const repairPos = computeRepairSymbolPosition({
-                parentSymbolX: p.symbol_x,
-                parentSymbolY: p.symbol_y,
-                repairIndex: idx + 1,
-                canvasWidth,
-                canvasHeight,
-              });
-              const repairSymX = repairPos.x * canvasWidth;
-              const repairSymY = repairPos.y * canvasHeight;
-              return (
-                <line
-                  key={`leader-repair-${repair.id}`}
-                  x1={dotX}
-                  y1={dotY}
-                  x2={repairSymX}
-                  y2={repairSymY}
-                  stroke="#2563EB"
-                  strokeWidth={2}
-                />
-              );
-            })}
+            {repairItems.map(({ repair, repairSymX, repairSymY }) => (
+              <line
+                key={`leader-repair-${repair.id}`}
+                x1={dotX}
+                y1={dotY}
+                x2={repairSymX}
+                y2={repairSymY}
+                stroke="#2563EB"
+                strokeWidth={2}
+              />
+            ))}
 
             <circle cx={dotX} cy={dotY} r={3} fill="#2563EB" data-testid="weld-dot" />
 
             {/* Parent hexagon — draggable */}
-            {renderHexagon(weld, symX, symY, weldNumber, welderStencil, 'parent', true)}
+            <PlacedHexagon
+              weld={weld}
+              symbolX={symX}
+              symbolY={symY}
+              hexSize={hexSize}
+              weldNumber={weldNumber}
+              welderStencil={welderStencil}
+              popoverKey={`${p.id}:parent`}
+              draggable={true}
+              readOnly={readOnly}
+              openPopoverId={openPopoverId}
+              onOpenPopoverChange={setOpenPopoverId}
+              onHexMouseDown={makeHexMouseDown(p.id, `${p.id}:parent`, p.symbol_x, p.symbol_y)}
+              projectId={projectId}
+            />
 
             {/* Repair hexagons — stacked diagonally, not draggable */}
-            {repairs.map((repair, idx) => {
-              const repairPos = computeRepairSymbolPosition({
-                parentSymbolX: p.symbol_x,
-                parentSymbolY: p.symbol_y,
-                repairIndex: idx + 1,
-                canvasWidth,
-                canvasHeight,
-              });
-              const repairSymX = repairPos.x * canvasWidth;
-              const repairSymY = repairPos.y * canvasHeight;
-              const repairWeldNumber =
-                (repair.component?.identity_key as { weld_number?: string } | undefined)?.weld_number ?? '';
-              const repairWelderStencil = repair.welder?.stencil ?? '';
-              return renderHexagon(
-                repair,
-                repairSymX,
-                repairSymY,
-                repairWeldNumber,
-                repairWelderStencil,
-                `repair-${repair.id}`,
-                false,
-              );
-            })}
+            {repairItems.map(({ repair, repairSymX, repairSymY, weldNumber: rNum, welderStencil: rStencil, popoverKey }) => (
+              <PlacedHexagon
+                key={popoverKey}
+                weld={repair}
+                symbolX={repairSymX}
+                symbolY={repairSymY}
+                hexSize={hexSize}
+                weldNumber={rNum}
+                welderStencil={rStencil}
+                popoverKey={`${p.id}:${popoverKey}`}
+                draggable={false}
+                readOnly={readOnly}
+                openPopoverId={openPopoverId}
+                onOpenPopoverChange={setOpenPopoverId}
+                projectId={projectId}
+              />
+            ))}
           </g>
         );
       })}
