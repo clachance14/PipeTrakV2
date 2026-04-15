@@ -5,9 +5,18 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import { Loader2, AlertCircle } from 'lucide-react';
 import { pdfjsLib } from '@/lib/pdf-worker';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
+
+interface OverlayContext {
+  canvasWidth: number;
+  canvasHeight: number;
+  zoom: number;
+  panOffsetX: number;
+  panOffsetY: number;
+}
 
 interface PdfCanvasProps {
   fileUrl: string;
@@ -16,6 +25,7 @@ interface PdfCanvasProps {
   onPageCountChange: (count: number) => void;
   zoom?: number;
   onZoomChange?: (zoom: number) => void;
+  renderOverlay?: (ctx: OverlayContext) => ReactNode;
 }
 
 const MIN_ZOOM = 0.1;
@@ -29,6 +39,7 @@ export function PdfCanvas({
   onPageCountChange,
   zoom: externalZoom,
   onZoomChange,
+  renderOverlay,
 }: PdfCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -322,6 +333,29 @@ export function PdfCanvas({
           boxShadow: '0 2px 8px rgba(0,0,0,0.15)',
         }}
       />
+
+      {/* Overlay slot — rendered after canvas so it paints on top */}
+      {renderOverlay && nativeDims.width > 0 && (
+        <div
+          data-testid="pdf-overlay"
+          style={{
+            position: 'absolute',
+            left: panOffset.x,
+            top: panOffset.y,
+            width: nativeDims.width * zoom,
+            height: nativeDims.height * zoom,
+            pointerEvents: 'none',
+          }}
+        >
+          {renderOverlay({
+            canvasWidth: nativeDims.width * zoom,
+            canvasHeight: nativeDims.height * zoom,
+            zoom,
+            panOffsetX: panOffset.x,
+            panOffsetY: panOffset.y,
+          })}
+        </div>
+      )}
     </div>
   );
 }
