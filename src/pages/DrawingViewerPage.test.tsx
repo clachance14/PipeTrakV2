@@ -211,6 +211,15 @@ vi.mock('@/components/weld-map/WeldMapToolPanel', () => ({
   WeldMapToolPanel: () => <div data-testid="weld-map-tool-panel">WeldMapToolPanel</div>,
 }));
 
+vi.mock('@/components/weld-map/WeldMapShortcutsDialog', () => ({
+  WeldMapShortcutsDialog: ({ open }: { open: boolean }) =>
+    open ? <div data-testid="shortcuts-dialog">Shortcuts Dialog</div> : null,
+}));
+
+vi.mock('@/hooks/useWeldMapKeyboardShortcuts', () => ({
+  useWeldMapKeyboardShortcuts: vi.fn(),
+}));
+
 vi.mock('@/lib/supabase', () => ({
   supabase: {
     storage: { from: () => ({ createSignedUrl: async () => ({ data: { signedUrl: '' }, error: null }) }) },

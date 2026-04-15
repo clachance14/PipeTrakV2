@@ -30,6 +30,8 @@ import { PdfCanvas } from '@/components/drawing-viewer/PdfCanvas';
 import { WeldPlacementLayer } from '@/components/weld-map/WeldPlacementLayer';
 import { WeldMapToolPanel } from '@/components/weld-map/WeldMapToolPanel';
 import { WeldMapModeBar } from '@/components/weld-map/WeldMapModeBar';
+import { WeldMapShortcutsDialog } from '@/components/weld-map/WeldMapShortcutsDialog';
+import { useWeldMapKeyboardShortcuts } from '@/hooks/useWeldMapKeyboardShortcuts';
 import { DrawingComponentSidebar } from '@/components/drawing-viewer/DrawingComponentSidebar';
 import { AddComponentModal } from '@/components/component-metadata/AddComponentModal';
 import type { CreateManualComponentData } from '@/components/component-metadata/AddComponentModal';
@@ -52,6 +54,7 @@ export function DrawingViewerPage() {
   const [editWeldDialogOpen, setEditWeldDialogOpen] = useState(false);
   const [selectedWeld, setSelectedWeld] = useState<EnrichedFieldWeld | null>(null);
   const [mapWeldsMode, setMapWeldsMode] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
 
   const { canEditComponents } = usePermissions();
   const { user } = useAuth();
@@ -172,6 +175,14 @@ export function DrawingViewerPage() {
     await exportPdf(inputs, `weld-map-${activeDrawing.drawing_no_raw}.pdf`);
   }, [activeDrawing, activeDrawingId, allDrawings, drawingPlacements, fieldWelds, exportPdf]);
 
+  useWeldMapKeyboardShortcuts({
+    mapWeldsMode,
+    onZoomIn: handleZoomIn,
+    onZoomOut: handleZoomOut,
+    onZoomReset: () => setZoom(1),
+    onShowHelp: () => setShortcutsOpen(true),
+  });
+
   // Build metadata chips for the second toolbar line
   const metadataChips = useMemo(() => {
     if (!activeDrawing) return [];
@@ -291,7 +302,7 @@ export function DrawingViewerPage() {
           {mapWeldsMode && (
             <WeldMapModeBar
               placementCount={drawingPlacements.length}
-              onHelp={() => {}}
+              onHelp={() => setShortcutsOpen(true)}
             />
           )}
           <div className="flex-1 relative">
@@ -393,6 +404,8 @@ export function DrawingViewerPage() {
           }}
         />
       )}
+
+      <WeldMapShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
     </div>
   );
 }
