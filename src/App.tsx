@@ -44,6 +44,8 @@ import { SettingsIndexPage } from '@/pages/SettingsIndexPage'
 import { ProjectDetailsPage } from '@/pages/ProjectDetailsPage'
 import { OrganizationSettingsPage } from '@/pages/OrganizationSettingsPage'
 import { DrawingViewerPage } from '@/pages/DrawingViewerPage'
+import { MappingPage } from '@/pages/MappingPage'
+import { MappingDrawingViewerPage } from '@/pages/MappingDrawingViewerPage'
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -202,6 +204,22 @@ function App() {
               element={
                 <ProtectedRoute>
                   <WeldLogPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/mapping"
+              element={
+                <ProtectedRoute>
+                  <MappingPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/mapping/drawings/:drawingId"
+              element={
+                <ProtectedRoute>
+                  <MappingDrawingViewerPage />
                 </ProtectedRoute>
               }
             />
