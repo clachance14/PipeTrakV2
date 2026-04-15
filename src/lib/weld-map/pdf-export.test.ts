@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { readFile } from 'node:fs/promises';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { inflateSync } from 'node:zlib';
 import { PDFDocument } from 'pdf-lib';
 import { exportWeldMapPdf } from './pdf-export';
 
@@ -19,6 +20,43 @@ function mockFetch(map: Record<string, Uint8Array>): typeof fetch {
     if (!bytes) return new Response('not found', { status: 404 });
     return new Response(bytes, { status: 200 });
   }) as typeof fetch;
+}
+
+/**
+ * Extracts the raw text from a pdf-lib–generated PDF by inflating each
+ * FlateDecode content stream and returning the concatenated PDF operators.
+ * pdf-lib hex-encodes characters (e.g. "42" → "<3432>"), so the caller
+ * should search for the hex-encoded form via `pdfTextHex`.
+ */
+function extractPdfStreams(bytes: Uint8Array): string {
+  const buf = Buffer.from(bytes);
+  const streamMarker = Buffer.from('stream\n');
+  const endstreamMarker = Buffer.from('\nendstream');
+  const parts: string[] = [];
+  let offset = 0;
+  while (offset < buf.length) {
+    const markerPos = buf.indexOf(streamMarker, offset);
+    if (markerPos === -1) break;
+    const dataStart = markerPos + streamMarker.length;
+    const dataEnd = buf.indexOf(endstreamMarker, dataStart);
+    if (dataEnd === -1) break;
+    const streamData = buf.slice(dataStart, dataEnd);
+    try {
+      parts.push(inflateSync(streamData).toString('latin1'));
+    } catch {
+      parts.push(streamData.toString('latin1'));
+    }
+    offset = dataEnd + endstreamMarker.length;
+  }
+  return parts.join('\n');
+}
+
+/** Returns the PDF hex-string representation of a text string (e.g. "42" → "3432"). */
+function pdfTextHex(text: string): string {
+  return Array.from(text)
+    .map(c => c.charCodeAt(0).toString(16).padStart(2, '0'))
+    .join('')
+    .toUpperCase();
 }
 
 describe('exportWeldMapPdf', () => {
@@ -155,5 +193,66 @@ describe('exportWeldMapPdf', () => {
 
     const reloaded = await PDFDocument.load(out);
     expect(reloaded.getPageCount()).toBe(1);
+  });
+
+  it('throws with drawing label when fetch throws a network error', async () => {
+    const throwingFetch: typeof fetch = () =>
+      Promise.reject(new TypeError('Failed to fetch'));
+
+    await expect(
+      exportWeldMapPdf({
+        drawings: [
+          { sourcePdfUrl: 'http://fake/a.pdf', label: 'DWG-NET', placements: [] },
+        ],
+        fetchImpl: throwingFetch,
+      }),
+    ).rejects.toThrow(/DWG-NET/);
+  });
+
+  it('output PDF contains weld number text for each placement', async () => {
+    const a = await loadFixture('blank-iso-A.pdf');
+    const b = await loadFixture('blank-iso-B.pdf');
+
+    const out = await exportWeldMapPdf({
+      drawings: [
+        {
+          sourcePdfUrl: 'http://fake/a.pdf',
+          label: 'DWG-A',
+          placements: [
+            {
+              position_x: 0.5,
+              position_y: 0.5,
+              symbol_x: 0.6,
+              symbol_y: 0.4,
+              weldNumber: 'W-001',
+              welderStencil: 'L-17',
+              status: 'active',
+            },
+          ],
+        },
+        {
+          sourcePdfUrl: 'http://fake/b.pdf',
+          label: 'DWG-B',
+          placements: [
+            {
+              position_x: 0.2,
+              position_y: 0.2,
+              symbol_x: 0.2,
+              symbol_y: 0.2,
+              weldNumber: 'W-042',
+              welderStencil: 'G-02',
+              status: 'accepted',
+            },
+          ],
+        },
+      ],
+      fetchImpl: mockFetch({ 'http://fake/a.pdf': a, 'http://fake/b.pdf': b }),
+    });
+
+    // pdf-lib encodes text as hex in content streams (e.g. "42" → "<3432>").
+    // displayNumber('W-001') → '1' (hex: 31), displayNumber('W-042') → '42' (hex: 3432).
+    const streams = extractPdfStreams(out);
+    expect(streams).toContain(`<${pdfTextHex('1')}>`);  // from W-001
+    expect(streams).toContain(`<${pdfTextHex('42')}>`); // from W-042
   });
 });

@@ -45,11 +45,15 @@ export async function exportWeldMapPdf(
   for (const drawing of drawings) {
     const { sourcePdfUrl, label, placements } = drawing;
 
-    const res = await fetchImpl(sourcePdfUrl);
+    let res: Response;
+    try {
+      res = await fetchImpl(sourcePdfUrl);
+    } catch (cause) {
+      const msg = cause instanceof Error ? cause.message : String(cause);
+      throw new Error(`Failed to fetch drawing "${label}": network error (${msg})`);
+    }
     if (!res.ok) {
-      throw new Error(
-        `Failed to fetch drawing "${label}": ${res.status}`,
-      );
+      throw new Error(`Failed to fetch drawing "${label}": HTTP ${res.status}`);
     }
 
     const src = await PDFDocument.load(await res.arrayBuffer());
