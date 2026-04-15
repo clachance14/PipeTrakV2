@@ -1713,6 +1713,8 @@ export type Database = {
           name: string
           organization_id: string
           updated_at: string | null
+          weld_numbering_locked_at: string | null
+          weld_numbering_locked_by: string | null
         }
         Insert: {
           created_at?: string | null
@@ -1722,6 +1724,8 @@ export type Database = {
           name: string
           organization_id: string
           updated_at?: string | null
+          weld_numbering_locked_at?: string | null
+          weld_numbering_locked_by?: string | null
         }
         Update: {
           created_at?: string | null
@@ -1731,6 +1735,8 @@ export type Database = {
           name?: string
           organization_id?: string
           updated_at?: string | null
+          weld_numbering_locked_at?: string | null
+          weld_numbering_locked_by?: string | null
         }
         Relationships: [
           {
@@ -1738,6 +1744,13 @@ export type Database = {
             columns: ["organization_id"]
             isOneToOne: false
             referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "projects_weld_numbering_locked_by_fkey"
+            columns: ["weld_numbering_locked_by"]
+            isOneToOne: false
+            referencedRelation: "users"
             referencedColumns: ["id"]
           },
         ]
