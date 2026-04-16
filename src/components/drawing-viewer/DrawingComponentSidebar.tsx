@@ -27,6 +27,8 @@ type SortField = 'item_number' | 'identity' | 'percent'
 type SortDir = 'asc' | 'desc'
 type StatusFilter = 'all' | 'not-started' | 'in-progress' | 'complete'
 
+const WELD_COMPLETE_NAMES = new Set(['Weld Complete', 'Weld Made'])
+
 interface DrawingComponentSidebarProps {
   drawingId: string
   /** Whether the current user can add/edit components */
@@ -35,6 +37,8 @@ interface DrawingComponentSidebarProps {
   onAddComponent?: () => void
   /** Called when a component card is clicked */
   onComponentClick?: (componentId: string) => void
+  /** Called when a field_weld "Weld Complete" milestone is toggled and no welder is assigned. Parent should open WelderAssignDialog. */
+  onWelderRequired?: (componentId: string) => void
 }
 
 // ============================================================================
@@ -122,7 +126,7 @@ function sortComponents(
 // Main component
 // ============================================================================
 
-export function DrawingComponentSidebar({ drawingId, canEditComponents, onAddComponent, onComponentClick }: DrawingComponentSidebarProps) {
+export function DrawingComponentSidebar({ drawingId, canEditComponents, onAddComponent, onComponentClick, onWelderRequired }: DrawingComponentSidebarProps) {
   const { user } = useAuth()
   const { data: components, isLoading: componentsLoading } = useComponentsByDrawing(
     drawingId,
@@ -137,6 +141,18 @@ export function DrawingComponentSidebar({ drawingId, canEditComponents, onAddCom
     value: boolean | number,
   ) => {
     if (!user?.id) return
+
+    // Intercept Weld Complete on field_weld components — require welder assignment first
+    if (WELD_COMPLETE_NAMES.has(milestoneName)) {
+      const numValue = typeof value === 'boolean' ? (value ? 100 : 0) : value
+      if (numValue === 100) {
+        const comp = rawComponents.find((c) => c.id === componentId)
+        if (comp?.component_type === 'field_weld' && onWelderRequired) {
+          onWelderRequired(componentId)
+          return
+        }
+      }
+    }
 
     updateMilestone({
       component_id: componentId,

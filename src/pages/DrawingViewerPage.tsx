@@ -43,6 +43,7 @@ import { AddComponentModal } from '@/components/component-metadata/AddComponentM
 import type { CreateManualComponentData } from '@/components/component-metadata/AddComponentModal';
 import { ComponentMetadataModal } from '@/components/component-metadata/ComponentMetadataModal';
 import { EditWeldDialog } from '@/components/field-welds/EditWeldDialog';
+import { WelderAssignDialog } from '@/components/field-welds/WelderAssignDialog';
 import { Button } from '@/components/ui/button';
 import { findNextWeldNumber } from '@/lib/weld-numbering';
 import { buildWeldMapDrawingInputs } from '@/lib/weld-map/build-pdf-inputs';
@@ -61,6 +62,7 @@ export function DrawingViewerPage() {
   const [selectedWeld, setSelectedWeld] = useState<EnrichedFieldWeld | null>(null);
   const [mapWeldsMode, setMapWeldsMode] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [welderDialogWeldId, setWelderDialogWeldId] = useState<string | null>(null);
 
   const queryClient = useQueryClient();
   const tool = useWeldMapToolStore((s) => s.tool);
@@ -490,6 +492,10 @@ export function DrawingViewerPage() {
                 setMetadataModalComponentId(componentId);
               }
             }}
+            onWelderRequired={(componentId) => {
+              const weld = fieldWelds.find((w) => w.component_id === componentId);
+              if (weld) setWelderDialogWeldId(weld.id);
+            }}
           />
         </div>
       </div>
@@ -522,6 +528,18 @@ export function DrawingViewerPage() {
       )}
 
       <WeldMapShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
+
+      {welderDialogWeldId && projectId && (
+        <WelderAssignDialog
+          fieldWeldId={welderDialogWeldId}
+          projectId={projectId}
+          open={!!welderDialogWeldId}
+          onOpenChange={(open) => {
+            if (!open) setWelderDialogWeldId(null);
+          }}
+          mode="assign"
+        />
+      )}
     </div>
   );
 }
