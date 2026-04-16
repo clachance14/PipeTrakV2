@@ -26,6 +26,10 @@ interface PdfCanvasProps {
   zoom?: number;
   onZoomChange?: (zoom: number) => void;
   renderOverlay?: (ctx: OverlayContext) => ReactNode;
+  /** When false, left-button drag-to-pan is disabled. Defaults to true. */
+  panEnabled?: boolean;
+  /** When false, ArrowLeft/Right/PageUp/PageDown keyboard nav is disabled. Defaults to true. */
+  keyboardNavEnabled?: boolean;
 }
 
 const MIN_ZOOM = 0.1;
@@ -40,6 +44,8 @@ export function PdfCanvas({
   zoom: externalZoom,
   onZoomChange,
   renderOverlay,
+  panEnabled = true,
+  keyboardNavEnabled = true,
 }: PdfCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -249,12 +255,18 @@ export function PdfCanvas({
 
   // Pan handlers
   const handleMouseDown = useCallback((e: React.MouseEvent) => {
-    if (e.button !== 0 && e.button !== 1) return;
+    if (e.button === 1) {
+      // Middle-click always pans regardless of panEnabled
+    } else if (e.button === 0) {
+      if (!panEnabled) return;
+    } else {
+      return;
+    }
     e.preventDefault();
     setIsPanning(true);
     dragStartRef.current = { x: e.clientX, y: e.clientY };
     panStartRef.current = { x: panRef.current.x, y: panRef.current.y };
-  }, []);
+  }, [panEnabled]);
 
   const handleMouseMove = useCallback(
     (e: React.MouseEvent) => {
@@ -270,8 +282,10 @@ export function PdfCanvas({
 
   const handleMouseUp = useCallback(() => setIsPanning(false), []);
 
-  // Keyboard page navigation
+  // Keyboard page navigation (disabled when keyboardNavEnabled is false — e.g., during Map Welds mode where arrow keys navigate between drawings)
   useEffect(() => {
+    if (!keyboardNavEnabled) return;
+
     function handleKeyDown(e: KeyboardEvent) {
       if (!pdfDoc) return;
 
@@ -286,14 +300,14 @@ export function PdfCanvas({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [pdfDoc, currentPage, onPageChange]);
+  }, [keyboardNavEnabled, pdfDoc, currentPage, onPageChange]);
 
   return (
     <div
       ref={containerRef}
       data-testid="pdf-canvas-container"
       className="relative h-full w-full overflow-hidden bg-gray-200"
-      style={{ cursor: isPanning ? 'grabbing' : 'grab' }}
+      style={{ cursor: isPanning ? 'grabbing' : panEnabled ? 'grab' : 'default' }}
       onMouseDown={handleMouseDown}
       onMouseMove={handleMouseMove}
       onMouseUp={handleMouseUp}

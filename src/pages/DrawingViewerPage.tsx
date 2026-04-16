@@ -37,6 +37,7 @@ import { WeldMapToolPanel } from '@/components/weld-map/WeldMapToolPanel';
 import { WeldMapModeBar } from '@/components/weld-map/WeldMapModeBar';
 import { WeldMapShortcutsDialog } from '@/components/weld-map/WeldMapShortcutsDialog';
 import { useWeldMapKeyboardShortcuts } from '@/hooks/useWeldMapKeyboardShortcuts';
+import { useWeldMapToolStore } from '@/stores/useWeldMapToolStore';
 import { DrawingComponentSidebar } from '@/components/drawing-viewer/DrawingComponentSidebar';
 import { AddComponentModal } from '@/components/component-metadata/AddComponentModal';
 import type { CreateManualComponentData } from '@/components/component-metadata/AddComponentModal';
@@ -62,6 +63,7 @@ export function DrawingViewerPage() {
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
 
   const queryClient = useQueryClient();
+  const tool = useWeldMapToolStore((s) => s.tool);
   const { canEditComponents } = usePermissions();
   const { user } = useAuth();
   const createMutation = useCreateManualComponent();
@@ -439,6 +441,8 @@ export function DrawingViewerPage() {
               onPageCountChange={setPageCount}
               zoom={zoom}
               onZoomChange={setZoom}
+              panEnabled={!mapWeldsMode || tool === 'pan'}
+              keyboardNavEnabled={!mapWeldsMode}
               renderOverlay={
                 activeDrawingId && projectId
                   ? ({ canvasWidth, canvasHeight }) => (
