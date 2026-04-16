@@ -14,6 +14,7 @@
 
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
+import { toast } from 'sonner'
 
 export interface CreateFieldWeldArgs {
   projectId: string
@@ -69,6 +70,9 @@ export function useCreateFieldWeldWithPlacement() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['drawing-placements'] })
       queryClient.invalidateQueries({ queryKey: ['field-welds'] })
+    },
+    onError: (error) => {
+      toast.error('Failed to place weld', { description: error.message })
     },
   })
 }

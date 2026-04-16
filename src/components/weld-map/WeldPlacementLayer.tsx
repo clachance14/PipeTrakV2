@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useDrawingPlacements } from '@/hooks/useDrawingPlacements';
 import { useFieldWelds, type EnrichedFieldWeld } from '@/hooks/useFieldWelds';
 import { useCreateFieldWeldWithPlacement } from '@/hooks/useCreateFieldWeldWithPlacement';
@@ -198,7 +198,9 @@ export function WeldPlacementLayer({
     setDrag((prev) => (prev ? { ...prev, symbolX: p.x, symbolY: p.y } : prev));
   };
 
-  const onMouseUp = () => {
+  // Commit logic extracted so it can be called from window-level mouseup
+  const commitDragRef = useRef<() => void>(() => {});
+  commitDragRef.current = () => {
     // --- Reposition drag commit ---
     if (repositionDrag) {
       const dx = repositionDrag.symbolX - repositionDrag.startSymbolX;
@@ -211,7 +213,6 @@ export function WeldPlacementLayer({
           symbolY: repositionDrag.symbolY,
         });
       } else {
-        // Click (no meaningful drag) — open the popover
         setOpenPopoverId(repositionDrag.popoverId);
       }
       setRepositionDrag(null);
@@ -240,6 +241,15 @@ export function WeldPlacementLayer({
     });
     setDrag(null);
   };
+
+  // Window-level mouseup captures releases even when cursor leaves the SVG
+  const isDragging = drag !== null || repositionDrag !== null;
+  useEffect(() => {
+    if (!isDragging) return;
+    const handler = () => commitDragRef.current();
+    window.addEventListener('mouseup', handler);
+    return () => window.removeEventListener('mouseup', handler);
+  }, [isDragging]);
 
   // ---- Per-hexagon mouse handler ----------------------------------------
 
@@ -289,7 +299,6 @@ export function WeldPlacementLayer({
       data-testid="weld-placement-layer"
       onMouseDown={onMouseDown}
       onMouseMove={onMouseMove}
-      onMouseUp={onMouseUp}
     >
       {placements.map((p) => {
         const weld = weldById.get(p.target_id);
