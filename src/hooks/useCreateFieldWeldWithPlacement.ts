@@ -70,6 +70,7 @@ export function useCreateFieldWeldWithPlacement() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['drawing-placements'] })
       queryClient.invalidateQueries({ queryKey: ['field-welds'] })
+      queryClient.invalidateQueries({ queryKey: ['components'] })
     },
     onError: (error) => {
       toast.error('Failed to place weld', { description: error.message })
