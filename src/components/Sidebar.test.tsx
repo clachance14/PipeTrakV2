@@ -80,11 +80,11 @@ describe('Sidebar', () => {
       expect(within(qcGroup).getByText('Mapping')).toBeInTheDocument()
     })
 
-    it('renders Mapping link pointing to /drawings in QC group', () => {
+    it('renders Mapping link pointing to /weld-map in QC group', () => {
       renderSidebar()
       const qcGroup = screen.getByRole('group', { name: 'QC' })
       const mappingLink = within(qcGroup).getByRole('link', { name: /mapping/i })
-      expect(mappingLink).toHaveAttribute('href', '/drawings')
+      expect(mappingLink).toHaveAttribute('href', '/weld-map')
     })
 
     it('renders TOOLS group with Reports, Imports', () => {

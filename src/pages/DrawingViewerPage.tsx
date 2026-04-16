@@ -6,7 +6,7 @@
  */
 
 import { useState, useCallback, useEffect, useMemo } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
@@ -51,6 +51,7 @@ import { buildWeldMapDrawingInputs } from '@/lib/weld-map/build-pdf-inputs';
 export function DrawingViewerPage() {
   const { projectId, drawingId } = useParams<{ projectId: string; drawingId: string }>();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
 
   const [currentPage, setCurrentPage] = useState(1);
   const [pageCount, setPageCount] = useState(0);
@@ -60,7 +61,7 @@ export function DrawingViewerPage() {
   const [metadataModalComponentId, setMetadataModalComponentId] = useState<string | null>(null);
   const [editWeldDialogOpen, setEditWeldDialogOpen] = useState(false);
   const [selectedWeld, setSelectedWeld] = useState<EnrichedFieldWeld | null>(null);
-  const [mapWeldsMode, setMapWeldsMode] = useState(false);
+  const [mapWeldsMode, setMapWeldsMode] = useState(searchParams.get('mode') === 'map');
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [welderDialogWeldId, setWelderDialogWeldId] = useState<string | null>(null);
 

@@ -44,6 +44,7 @@ import { SettingsIndexPage } from '@/pages/SettingsIndexPage'
 import { ProjectDetailsPage } from '@/pages/ProjectDetailsPage'
 import { OrganizationSettingsPage } from '@/pages/OrganizationSettingsPage'
 import { DrawingViewerPage } from '@/pages/DrawingViewerPage'
+import { WeldMapPage } from '@/pages/WeldMapPage'
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -205,7 +206,15 @@ function App() {
                 </ProtectedRoute>
               }
             />
-<Route
+            <Route
+              path="/weld-map"
+              element={
+                <ProtectedRoute>
+                  <WeldMapPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
               path="/imports"
               element={
                 <ProtectedRoute>
