@@ -32,9 +32,12 @@ export interface GeminiResult {
 /** Model tiers for the 3-call pipeline.
  *  NOTE: Verify these model IDs are current at implementation time —
  *  preview model names include date suffixes that may expire.
- *  Check https://ai.google.dev/gemini-api/docs/models for latest. */
+ *  Check https://ai.google.dev/gemini-api/docs/models for latest.
+ *  2026-06-09: 'gemini-3-pro-preview' retired by Google on 2026-06-05
+ *  (generateContent returns 404). Replacement id is 'gemini-3.1-pro-preview'
+ *  (dashboard label "Gemini 3.1 Pro"). */
 export const GEMINI_FLASH = 'gemini-3-flash-preview';
-export const GEMINI_PRO = 'gemini-3-pro-preview';
+export const GEMINI_PRO = 'gemini-3.1-pro-preview';
 
 /** Pricing per model (per 1M tokens) */
 const MODEL_PRICING: Record<string, { input: number; output: number }> = {
