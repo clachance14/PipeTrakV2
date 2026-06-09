@@ -52,3 +52,4 @@ backup_pre_*.sql
 
 # Database utility scripts (contain credentials)
 db-push.sh
+.gstack/
