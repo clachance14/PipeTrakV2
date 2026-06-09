@@ -141,6 +141,12 @@ export const commonStyles = StyleSheet.create({
     color: colors.slate500,
   },
 
+  footerPoweredBy: {
+    fontSize: 8,
+    color: colors.slate500,
+    textDecoration: 'none',
+  },
+
   // Logo
   logo: {
     width: 100,

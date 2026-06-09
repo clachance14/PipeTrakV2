@@ -13,9 +13,12 @@
  * ```
  */
 
-import { View, Text } from '@react-pdf/renderer';
+import { View, Text, Link } from '@react-pdf/renderer';
 import { commonStyles } from '../styles/commonStyles';
 import type { ReportFooterProps } from '@/types/pdf-components';
+
+const POWERED_BY_URL = 'https://pipetrak.co';
+const POWERED_BY_LABEL = 'Powered by pipetrak.co';
 
 /**
  * ReportFooter Component
@@ -36,6 +39,15 @@ export function ReportFooter({
           <Text>{companyInfo}</Text>
         )}
       </View>
+
+      {/* Center: Powered by link (rendered on last page only) */}
+      <Link src={POWERED_BY_URL} style={commonStyles.footerPoweredBy}>
+        <Text
+          render={({ pageNumber, totalPages }) =>
+            pageNumber === totalPages ? POWERED_BY_LABEL : ''
+          }
+        />
+      </Link>
 
       {/* Right side: Page numbers */}
       <View>

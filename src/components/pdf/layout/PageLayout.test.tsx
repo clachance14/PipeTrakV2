@@ -29,6 +29,9 @@ vi.mock('@react-pdf/renderer', () => ({
     }
     return <span data-testid="pdf-text">{children}</span>;
   },
+  Link: ({ children, src }: any) => (
+    <a data-testid="pdf-link" href={src}>{children}</a>
+  ),
   Image: ({ src }: any) => <img data-testid="pdf-image" src={src} alt="" />,
   StyleSheet: { create: (styles: any) => styles },
 }));
