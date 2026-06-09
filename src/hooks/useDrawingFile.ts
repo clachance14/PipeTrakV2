@@ -10,9 +10,13 @@ interface DrawingFileResult {
   signedUrl: string;
 }
 
-export function useDrawingFile(filePath: string | null) {
-  return useQuery({
-    queryKey: ['drawing-file', filePath],
+/**
+ * Shared query options so prefetchers (e.g. DrawingViewerPage prev/next hover)
+ * stay in sync with the hook's cache key and fetcher.
+ */
+export function drawingFileQueryOptions(filePath: string | null) {
+  return {
+    queryKey: ['drawing-file', filePath] as const,
     queryFn: async (): Promise<DrawingFileResult> => {
       if (!filePath) {
         throw new Error('No file path provided');
@@ -32,7 +36,13 @@ export function useDrawingFile(filePath: string | null) {
 
       return { signedUrl: data.signedUrl };
     },
-    enabled: !!filePath,
     staleTime: 30 * 60 * 1000, // 30 minutes (URL valid for 60)
+  };
+}
+
+export function useDrawingFile(filePath: string | null) {
+  return useQuery({
+    ...drawingFileQueryOptions(filePath),
+    enabled: !!filePath,
   });
 }

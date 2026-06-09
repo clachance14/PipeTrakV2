@@ -42,21 +42,25 @@ export async function exportWeldMapPdf(
   const mergedDoc = await PDFDocument.create();
   const mergedFont = await mergedDoc.embedFont(StandardFonts.HelveticaBold);
 
-  for (const drawing of drawings) {
-    const { sourcePdfUrl, label, placements } = drawing;
+  // Fetch + parse all source PDFs in parallel (independent network calls);
+  // the merge loop below stays sequential so page order matches input order.
+  const sources = await Promise.all(
+    drawings.map(async ({ sourcePdfUrl, label, placements }) => {
+      let res: Response;
+      try {
+        res = await fetchImpl(sourcePdfUrl);
+      } catch (cause) {
+        const msg = cause instanceof Error ? cause.message : String(cause);
+        throw new Error(`Failed to fetch drawing "${label}": network error (${msg})`);
+      }
+      if (!res.ok) {
+        throw new Error(`Failed to fetch drawing "${label}": HTTP ${res.status}`);
+      }
+      return { label, placements, src: await PDFDocument.load(await res.arrayBuffer()) };
+    }),
+  );
 
-    let res: Response;
-    try {
-      res = await fetchImpl(sourcePdfUrl);
-    } catch (cause) {
-      const msg = cause instanceof Error ? cause.message : String(cause);
-      throw new Error(`Failed to fetch drawing "${label}": network error (${msg})`);
-    }
-    if (!res.ok) {
-      throw new Error(`Failed to fetch drawing "${label}": HTTP ${res.status}`);
-    }
-
-    const src = await PDFDocument.load(await res.arrayBuffer());
+  for (const { label, placements, src } of sources) {
     const copied = await mergedDoc.copyPages(src, [0]);
     const copiedPage = copied[0];
     if (!copiedPage) {

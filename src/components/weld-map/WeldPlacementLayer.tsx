@@ -8,6 +8,7 @@ import { screenToNormalized, snapToAngle } from '@/lib/weld-map/coordinates';
 import { HEX_SIZE } from '@/lib/weld-map/constants';
 import { computeWeldStatus } from '@/lib/weld-map/weld-status';
 import { computeRepairSymbolPosition } from '@/lib/weld-map/repair-layout';
+import { getWeldNumber } from '@/lib/weld-map/weld-display';
 import { WeldHexagon } from './WeldHexagon';
 import { WeldHexagonPopover } from './WeldHexagonPopover';
 
@@ -150,7 +151,7 @@ export function WeldPlacementLayer({
   const { weldById, repairsByParent } = useMemo(() => {
     const byId = new Map<string, EnrichedFieldWeld>();
     const byParent = new Map<string, EnrichedFieldWeld[]>();
-    const list = (weldsQuery.data ?? []) as EnrichedFieldWeld[];
+    const list = weldsQuery.data ?? [];
     for (const w of list) {
       byId.set(w.id, w);
       if (w.is_repair && w.original_weld_id != null) {
@@ -279,10 +280,9 @@ export function WeldPlacementLayer({
 
   const placements = placementsQuery.data ?? [];
 
-  // If read-only and no placements, nothing to render
-  if (readOnly && placements.length === 0) return null;
-  // If not editable at all and no placements, nothing to render
-  if (!isInteractive && !readOnly && placements.length === 0) return null;
+  // Not actively placing welds and nothing to show — render nothing.
+  // (readOnly implies !isInteractive, so this covers both prior branches.)
+  if (!isInteractive && placements.length === 0) return null;
 
   return (
     <svg
@@ -314,8 +314,7 @@ export function WeldPlacementLayer({
 
         const leaderVisible = Math.hypot(symX - dotX, symY - dotY) > 1;
 
-        const weldNumber =
-          (weld.component?.identity_key as { weld_number?: string } | undefined)?.weld_number ?? '';
+        const weldNumber = getWeldNumber(weld.component);
         const welderStencil = weld.welder?.stencil ?? '';
 
         // Repairs attached to this placement's weld (sorted by created_at ascending).
@@ -334,8 +333,7 @@ export function WeldPlacementLayer({
             repair,
             repairSymX: repairPos.x * canvasWidth,
             repairSymY: repairPos.y * canvasHeight,
-            weldNumber:
-              (repair.component?.identity_key as { weld_number?: string } | undefined)?.weld_number ?? '',
+            weldNumber: getWeldNumber(repair.component),
             welderStencil: repair.welder?.stencil ?? '',
             popoverKey: `repair-${repair.id}`,
           };

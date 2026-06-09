@@ -20,16 +20,14 @@ import {
   ArrowLeftCircle,
   ArrowRightCircle,
 } from 'lucide-react';
-import { supabase } from '@/lib/supabase';
 import type { DrawingRow } from '@/types/drawing-table.types';
 import { useDrawingsWithProgress } from '@/hooks/useDrawingsWithProgress';
-import { useDrawingFile } from '@/hooks/useDrawingFile';
+import { useDrawingFile, drawingFileQueryOptions } from '@/hooks/useDrawingFile';
 import { usePermissions } from '@/hooks/usePermissions';
 import { useAuth } from '@/contexts/AuthContext';
 import { useCreateManualComponent } from '@/hooks/useCreateManualComponent';
 import { useFieldWelds, type EnrichedFieldWeld } from '@/hooks/useFieldWelds';
-import { useDrawings } from '@/hooks/useDrawings';
-import { useDrawingPlacements } from '@/hooks/useDrawingPlacements';
+import { useDrawingPlacements, drawingPlacementsQueryOptions } from '@/hooks/useDrawingPlacements';
 import { useWeldMapPdfExport } from '@/hooks/useWeldMapPdfExport';
 import { PdfCanvas } from '@/components/drawing-viewer/PdfCanvas';
 import { WeldPlacementLayer } from '@/components/weld-map/WeldPlacementLayer';
@@ -46,6 +44,7 @@ import { EditWeldDialog } from '@/components/field-welds/EditWeldDialog';
 import { WelderAssignDialog } from '@/components/field-welds/WelderAssignDialog';
 import { Button } from '@/components/ui/button';
 import { findNextWeldNumber } from '@/lib/weld-numbering';
+import { getWeldNumber } from '@/lib/weld-map/weld-display';
 import { buildWeldMapDrawingInputs } from '@/lib/weld-map/build-pdf-inputs';
 
 export function DrawingViewerPage() {
@@ -116,37 +115,15 @@ export function DrawingViewerPage() {
   /**
    * Preloads a drawing's signed URL and placements into the TanStack Query cache so
    * navigation feels instant. Called on hover of the prev/next buttons.
+   * Uses the hooks' shared query options so keys/fetchers can never drift.
    */
   const prefetchDrawing = useCallback(
     (d: DrawingRow | null) => {
       if (!d) return;
-
       if (d.file_path) {
-        void queryClient.prefetchQuery({
-          queryKey: ['drawing-file', d.file_path],
-          queryFn: async () => {
-            const { data, error } = await supabase.storage
-              .from('drawing-pdfs')
-              .createSignedUrl(d.file_path!, 3600);
-            if (error) throw new Error(`Failed to get signed URL: ${error.message}`);
-            if (!data?.signedUrl) throw new Error('No signed URL returned');
-            return { signedUrl: data.signedUrl };
-          },
-          staleTime: 30 * 60 * 1000,
-        });
+        void queryClient.prefetchQuery(drawingFileQueryOptions(d.file_path));
       }
-
-      void queryClient.prefetchQuery({
-        queryKey: ['drawing-placements', { drawingId: d.id, projectId: undefined }],
-        queryFn: async () => {
-          const { data, error } = await supabase
-            .from('drawing_placements')
-            .select('*')
-            .eq('drawing_id', d.id);
-          if (error) throw new Error(error.message);
-          return data ?? [];
-        },
-      });
+      void queryClient.prefetchQuery(drawingPlacementsQueryOptions({ drawingId: d.id }));
     },
     [queryClient],
   );
@@ -166,11 +143,10 @@ export function DrawingViewerPage() {
     if (nextDrawing) goToDrawing(nextDrawing);
   }, [nextDrawing, goToDrawing]);
 
-  // Map Welds mode: placements + all drawings for export (only fetched when mode is active)
+  // Map Welds mode: placements for the active drawing (only fetched when mode is active)
   const { data: drawingPlacements = [] } = useDrawingPlacements({
     drawingId: mapWeldsMode ? (activeDrawingId || undefined) : undefined,
   });
-  const { data: allDrawings = [] } = useDrawings(mapWeldsMode ? (projectId ?? '') : '');
   const { exportPdf, isExporting } = useWeldMapPdfExport();
 
   // Keep URL in sync with the active drawing so it's shareable/bookmarkable
@@ -222,10 +198,7 @@ export function DrawingViewerPage() {
 
   // Map Welds mode — derived values
   const existingWeldNumbers = useMemo(
-    () =>
-      fieldWelds
-        .map((w) => (w.component?.identity_key as { weld_number?: string } | undefined)?.weld_number)
-        .filter((n): n is string => typeof n === 'string'),
+    () => fieldWelds.map((w) => getWeldNumber(w.component)).filter((n) => n !== ''),
     [fieldWelds],
   );
 
@@ -245,17 +218,15 @@ export function DrawingViewerPage() {
 
   const handleExport = useCallback(async () => {
     if (!activeDrawing) return;
-    const activeDrawingRow = allDrawings.find((d) => d.id === activeDrawingId);
-    if (!activeDrawingRow) return;
 
     const inputs = await buildWeldMapDrawingInputs({
-      drawings: [activeDrawingRow],
+      drawings: [activeDrawing],
       placements: drawingPlacements,
       welds: fieldWelds,
     });
 
     await exportPdf(inputs, `weld-map-${activeDrawing.drawing_no_raw}.pdf`);
-  }, [activeDrawing, activeDrawingId, allDrawings, drawingPlacements, fieldWelds, exportPdf]);
+  }, [activeDrawing, drawingPlacements, fieldWelds, exportPdf]);
 
   useWeldMapKeyboardShortcuts({
     mapWeldsMode,
@@ -468,7 +439,6 @@ export function DrawingViewerPage() {
           {mapWeldsMode && projectId && (
             <div className="absolute top-4 right-4 z-10">
               <WeldMapToolPanel
-                projectId={projectId}
                 existingWeldNumbers={existingWeldNumbers}
                 onExport={handleExport}
                 exporting={isExporting}

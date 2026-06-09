@@ -13,8 +13,6 @@ import {
 
 
 interface Props {
-  /** Passed through for future export/resequence features (Phase 5/6). */
-  _projectId: string;
   /** Existing weld_number strings in the project — parent fetches via useFieldWelds. */
   existingWeldNumbers: string[];
   /** When provided, the Export Weld Map PDF button becomes active and calls this handler. */
@@ -23,15 +21,11 @@ interface Props {
   exporting?: boolean;
 }
 
-// Re-export with the public name the parent will use so callers write
-// <WeldMapToolPanel projectId="…" …> and TypeScript is happy.
-type PublicProps = Omit<Props, '_projectId'> & { projectId: string };
-
 /**
  * Floating tool panel for the Weld Map viewer.
  * Parent positions this absolutely; the panel itself renders a compact card.
  */
-export function WeldMapToolPanel({ projectId: _projectId, existingWeldNumbers, onExport, exporting = false }: PublicProps) {
+export function WeldMapToolPanel({ existingWeldNumbers, onExport, exporting = false }: Props) {
   const { hexSize, setHexSize } = useWeldMapToolStore();
 
   const nextWeldNumber = findNextWeldNumber(existingWeldNumbers);

@@ -49,36 +49,6 @@ const DRAWING_2 = {
   source_page: 1,
 };
 
-// ── Minimal field-weld component (appears in the sidebar) ────────────────────
-const FIELD_WELD_COMPONENT = {
-  id: 'comp-fw-1',
-  project_id: 'proj1',
-  drawing_id: 'd1',
-  component_type: 'field_weld',
-  identity_key: { weld_number: 'FW-001' },
-  current_milestones: { 'Weld Complete': 0 },
-  percent_complete: 0,
-  canUpdate: true,
-  is_retired: false,
-  created_at: '2025-01-01',
-  last_updated_at: '2025-01-01',
-  last_updated_by: null,
-  area: null,
-  system: null,
-  test_package: null,
-  attributes: {},
-  identityDisplay: 'FW-001',
-  template: {
-    id: 'tmpl-fw',
-    component_type: 'field_weld',
-    version: 1,
-    workflow_type: 'discrete',
-    milestones_config: [
-      { name: 'Weld Complete', weight: 100, order: 1, is_partial: false, requires_welder: true },
-    ],
-  },
-};
-
 // ── Enriched field weld (from useFieldWelds) ─────────────────────────────────
 const ENRICHED_WELD = {
   id: 'fw-1',
@@ -133,6 +103,11 @@ vi.mock('@/hooks/useDrawingFile', () => ({
     data: { signedUrl: 'https://fake/signed.pdf' },
     isLoading: false,
     error: null,
+  }),
+  drawingFileQueryOptions: (filePath: string | null) => ({
+    queryKey: ['drawing-file', filePath],
+    queryFn: async () => ({ signedUrl: 'https://fake/signed.pdf' }),
+    staleTime: 30 * 60 * 1000,
   }),
 }));
 
@@ -197,12 +172,12 @@ vi.mock('@/components/component-metadata/AddComponentModal', () => ({
   AddComponentModal: () => null,
 }));
 
-vi.mock('@/hooks/useDrawings', () => ({
-  useDrawings: () => ({ data: [] }),
-}));
-
 vi.mock('@/hooks/useDrawingPlacements', () => ({
   useDrawingPlacements: () => ({ data: [] }),
+  drawingPlacementsQueryOptions: (params: { drawingId?: string; projectId?: string }) => ({
+    queryKey: ['drawing-placements', { drawingId: params.drawingId, projectId: params.projectId }],
+    queryFn: async () => [],
+  }),
 }));
 
 vi.mock('@/hooks/useWeldMapPdfExport', () => ({
@@ -321,9 +296,7 @@ describe('DrawingViewerPage – field-weld edit routing', () => {
 
   it('opens ComponentMetadataModal (not EditWeldDialog) for non-field-weld components', async () => {
     // Override sidebar to click a non-weld component
-    const { DrawingComponentSidebar: MockSidebar } = await vi.importMock<{
-      DrawingComponentSidebar: React.FC<{ onComponentClick?: (id: string) => void }>;
-    }>('@/components/drawing-viewer/DrawingComponentSidebar');
+    await vi.importMock('@/components/drawing-viewer/DrawingComponentSidebar');
 
     // Re-render with a different sidebar click ID (not a field_weld component_id)
     // We simulate this by using a separate test that triggers a non-weld id

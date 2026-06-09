@@ -1,6 +1,9 @@
 import { PDFPage, PDFFont, rgb } from 'pdf-lib';
 import { STATUS_COLORS, PDF_HEX_RADIUS, type WeldStatusColorKey } from './constants';
 import { computeHexVertices } from './pdf-hex-geometry';
+import { displayNumber } from './weld-display';
+
+export { displayNumber };
 
 export interface DrawPlacementParams {
   page: PDFPage;
@@ -15,16 +18,6 @@ export interface DrawPlacementParams {
   welderStencil: string; // e.g. "L-17" or "" if unassigned
   status: WeldStatusColorKey;
   hexSize: number; // screen px; converted to PDF radius via PDF_HEX_RADIUS
-}
-
-/** Strips the "W-" (or any alpha prefix) and leading zeros from the head.
- *  "W-042" → "42", "W-042.1" → "42.1" */
-export function displayNumber(weldNumber: string): string {
-  const stripped = weldNumber.replace(/^[A-Za-z]+-?/, '');
-  const [head, tail] = stripped.split('.');
-  const parsed = parseInt(head ?? '0', 10);
-  const headClean = isNaN(parsed) ? '0' : String(parsed);
-  return tail !== undefined ? `${headClean}.${tail}` : headClean;
 }
 
 export function drawPlacementOnPage(params: DrawPlacementParams): void {

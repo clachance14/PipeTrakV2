@@ -9,11 +9,14 @@ interface Params {
   projectId?: string;
 }
 
-export function useDrawingPlacements({ drawingId, projectId }: Params) {
-  return useQuery<Placement[], Error>({
-    queryKey: ['drawing-placements', { drawingId, projectId }],
-    enabled: Boolean(drawingId ?? projectId),
-    queryFn: async () => {
+/**
+ * Shared query options so prefetchers (e.g. DrawingViewerPage prev/next hover)
+ * stay in sync with the hook's cache key and fetcher.
+ */
+export function drawingPlacementsQueryOptions({ drawingId, projectId }: Params) {
+  return {
+    queryKey: ['drawing-placements', { drawingId, projectId }] as const,
+    queryFn: async (): Promise<Placement[]> => {
       const column = drawingId ? 'drawing_id' : 'project_id';
       const value = (drawingId ?? projectId)!;
       const { data, error } = await supabase
@@ -23,5 +26,12 @@ export function useDrawingPlacements({ drawingId, projectId }: Params) {
       if (error) throw new Error(error.message);
       return data ?? [];
     },
+  };
+}
+
+export function useDrawingPlacements(params: Params) {
+  return useQuery<Placement[], Error>({
+    ...drawingPlacementsQueryOptions(params),
+    enabled: Boolean(params.drawingId ?? params.projectId),
   });
 }

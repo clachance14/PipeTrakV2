@@ -1,4 +1,5 @@
 import { SHAPE_SVG_POINTS, STATUS_COLORS, type WeldStatusColorKey } from '@/lib/weld-map/constants';
+import { displayNumber } from '@/lib/weld-map/weld-display';
 
 interface Props {
   size: number;
@@ -6,15 +7,6 @@ interface Props {
   welderStencil: string; // e.g. "L-17" or "" when no welder assigned yet
   status: WeldStatusColorKey;
   selected?: boolean;
-}
-
-// Strip "W-" prefix and leading zeros; keep repair dot notation.
-// "W-047" -> "47"; "W-047.1" -> "47.1"; "W-003" -> "3"; "47" -> "47".
-function displayNumber(weldNumber: string): string {
-  const stripped = weldNumber.replace(/^[A-Za-z]+-?/, '');
-  const [head, tail] = stripped.split('.');
-  const headClean = String(parseInt(head ?? '0', 10));
-  return tail !== undefined ? `${headClean}.${tail}` : headClean;
 }
 
 export function WeldHexagon({ size, weldNumber, welderStencil, status, selected }: Props) {

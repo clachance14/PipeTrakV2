@@ -7,6 +7,7 @@
 
 import { supabase } from '@/lib/supabase';
 import { computeWeldStatus } from './weld-status';
+import { getWeldNumber } from './weld-display';
 import type { WeldMapDrawingInput } from './pdf-export';
 import type { Placement } from '@/hooks/useDrawingPlacements';
 import type { EnrichedFieldWeld } from '@/hooks/useFieldWelds';
@@ -14,8 +15,12 @@ import type { Database } from '@/types/database.types';
 
 type DrawingRow = Database['public']['Tables']['drawings']['Row'];
 
+/** Only the fields the export actually needs — callers can pass full rows or
+ *  the lighter rows from useDrawingsWithProgress. */
+export type ExportDrawing = Pick<DrawingRow, 'id' | 'file_path' | 'drawing_no_raw'>;
+
 export interface BuildWeldMapDrawingInputsParams {
-  drawings: DrawingRow[];
+  drawings: ExportDrawing[];
   placements: Placement[];
   welds: EnrichedFieldWeld[];
 }
@@ -49,26 +54,36 @@ export async function buildWeldMapDrawingInputs({
     placementsByDrawing.set(placement.drawing_id, bucket);
   }
 
+  // Get signed URLs for all drawings in parallel (independent network calls);
+  // map() preserves input order so the merged PDF page order is stable.
+  const withUrls = await Promise.all(
+    drawings.map(async (drawing) => {
+      if (!drawing.file_path) {
+        console.warn('[buildWeldMapDrawingInputs] Drawing has no file_path, skipping', drawing.drawing_no_raw);
+        return null;
+      }
+
+      const { data, error } = await supabase.storage
+        .from('drawing-pdfs')
+        .createSignedUrl(drawing.file_path, 3600);
+
+      if (error || !data?.signedUrl) {
+        console.warn(
+          '[buildWeldMapDrawingInputs] Failed to get signed URL, skipping',
+          drawing.drawing_no_raw,
+        );
+        return null;
+      }
+
+      return { drawing, signedUrl: data.signedUrl };
+    }),
+  );
+
   const inputs: WeldMapDrawingInput[] = [];
 
-  for (const drawing of drawings) {
-    if (!drawing.file_path) {
-      console.warn('[buildWeldMapDrawingInputs] Drawing has no file_path, skipping', drawing.drawing_no_raw);
-      continue;
-    }
-
-    // Get signed URL for the drawing PDF
-    const { data, error } = await supabase.storage
-      .from('drawing-pdfs')
-      .createSignedUrl(drawing.file_path, 3600);
-
-    if (error || !data?.signedUrl) {
-      console.warn(
-        '[buildWeldMapDrawingInputs] Failed to get signed URL, skipping',
-        drawing.drawing_no_raw,
-      );
-      continue;
-    }
+  for (const entry of withUrls) {
+    if (!entry) continue;
+    const { drawing, signedUrl } = entry;
 
     const drawingPlacements = placementsByDrawing.get(drawing.id) ?? [];
 
@@ -80,22 +95,19 @@ export async function buildWeldMapDrawingInputs({
         continue;
       }
 
-      const identityKey = weld.component.identity_key as { weld_number?: string } | null;
-      const weldNumber = identityKey?.weld_number ?? '';
-
       resolvedPlacements.push({
         position_x: placement.position_x,
         position_y: placement.position_y,
         symbol_x: placement.symbol_x,
         symbol_y: placement.symbol_y,
-        weldNumber,
+        weldNumber: getWeldNumber(weld.component),
         welderStencil: weld.welder?.stencil ?? '',
         status: computeWeldStatus(weld),
       });
     }
 
     inputs.push({
-      sourcePdfUrl: data.signedUrl,
+      sourcePdfUrl: signedUrl,
       label: drawing.drawing_no_raw,
       placements: resolvedPlacements,
     });
