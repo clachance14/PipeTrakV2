@@ -422,6 +422,29 @@ await updateMilestone({
 
 ## Frontend Patterns
 
+### Drawing Import Jobs Run in the Browser (with a Durable Manifest)
+
+The drawing-PDF import job (DrawingUploadTab → one `process-drawing` edge call
+per page) executes **in the browser tab**. Closing/refreshing the tab mid-job
+strands the remaining pages — this silently lost 35 of 55 pages twice on
+2026-06-09 (the page count existed only in browser memory).
+
+**Decision (2026-06-09)**: keep the browser as the job runner (imports are
+attended), but record a durable manifest per upload in `import_jobs`
+(`file_path`, `total_pages`, `pages_done`, `status`). A job stuck in
+`processing` with stale `updated_at` is a stranded import; the
+`IncompleteImportBanner` on the Imports page offers Resume, which diffs
+expected pages against `drawings.source_page` for the file and re-dispatches
+only missing/errored pages. A `beforeunload` warning fires while a job runs,
+and fatal errors (retired Gemini model, bad API key — see
+`src/lib/fatalProcessingError.ts`) cancel the whole job instead of burning a
+doomed call per page.
+
+**Deliberately deferred**: a server-side worker (pg_cron + page leases) that
+finishes jobs unattended. Codex's review argued for it ("the client was the
+job runner" is the root flaw); the schema is forward-compatible if unattended
+imports ever matter. Revisit if field users hit stranded imports.
+
 ### TanStack Query Conventions
 
 #### Query Key Structure

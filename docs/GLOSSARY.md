@@ -385,6 +385,9 @@ Related table: `welders`, permission context for field weld assignments
 
 ## Technical Terms
 
+### Import Job
+A durable manifest row (`import_jobs` table) recording one drawing-PDF upload: how many pages the file should produce (`total_pages`) vs how many the browser-driven import actually attempted (`pages_done`). A job stuck in `processing` with a stale `updated_at` is a **stranded import** — the importing tab died — and can be resumed from the Imports page (only missing/errored pages are re-dispatched).
+
 ### Cache Invalidation
 TanStack Query pattern for clearing stale data after mutations. Common patterns:
 ```typescript

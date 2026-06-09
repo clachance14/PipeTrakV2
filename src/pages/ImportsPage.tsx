@@ -5,6 +5,7 @@ import { EmptyState } from '@/components/EmptyState';
 import { ImportPage } from '@/components/ImportPage';
 import { FieldWeldImportPage } from '@/components/import/FieldWeldImportPage';
 import { DrawingUploadTab } from '@/components/import/DrawingUploadTab';
+import { IncompleteImportBanner } from '@/components/import/IncompleteImportBanner';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Upload, AlertCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -91,6 +92,8 @@ export function ImportsPage() {
           <h1 className="text-2xl font-bold text-gray-900">Import Data</h1>
           <p className="text-gray-600 mt-1">Upload CSV files or ISO drawing PDFs to import components</p>
         </div>
+
+        <IncompleteImportBanner projectId={selectedProjectId} />
 
         <Tabs defaultValue="components" className="bg-white rounded-lg shadow">
           <TabsList className="grid w-full grid-cols-3 rounded-t-lg">

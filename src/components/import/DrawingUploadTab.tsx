@@ -5,13 +5,16 @@
  * Multi-page PDFs are processed page-by-page (each page = one drawing).
  */
 
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useDropzone } from 'react-dropzone';
-import { FileText, Upload, AlertCircle, CheckCircle2, Loader2, ChevronDown, ChevronRight, RotateCcw } from 'lucide-react';
+import { FileText, Upload, AlertCircle, CheckCircle2, Loader2, ChevronDown, ChevronRight, RotateCcw, Ban } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '@/lib/supabase';
 import { pdfjsLib } from '@/lib/pdf-worker';
+import { useAuth } from '@/contexts/AuthContext';
 import { useProcessDrawing } from '@/hooks/useProcessDrawing';
+import { useCreateImportJob, useUpdateImportJob } from '@/hooks/useImportJobs';
+import { isFatalProcessingError } from '@/lib/fatalProcessingError';
 import { Button } from '@/components/ui/button';
 
 /** Max concurrent edge function calls for drawing processing */
@@ -28,7 +31,7 @@ interface DrawingUploadTabProps {
 
 interface PageResult {
   page: number;
-  status: 'success' | 'error' | 'retrying';
+  status: 'success' | 'error' | 'retrying' | 'cancelled';
   componentsCreated: number;
   error?: string;
   retryCount?: number;
@@ -52,7 +55,14 @@ export function DrawingUploadTab({ projectId, onProcessingStarted }: DrawingUplo
   const [uploadedFiles, setUploadedFiles] = useState<UploadedFile[]>([]);
   const [expandedFiles, setExpandedFiles] = useState<Set<string>>(new Set());
   const [isUploading, setIsUploading] = useState(false);
+  const { user } = useAuth();
   const { mutateAsync: processDrawing } = useProcessDrawing();
+  const { mutateAsync: createImportJob } = useCreateImportJob();
+  const { mutateAsync: updateImportJob } = useUpdateImportJob();
+
+  // Durable manifest: import_jobs row id per file (survives this tab dying —
+  // a job left in 'processing' with pages_done < total_pages is resumable)
+  const jobIdsRef = useRef(new Map<string, string>());
 
   const updateFileStatus = useCallback(
     (filePath: string, update: Partial<UploadedFile>) => {
@@ -65,6 +75,32 @@ export function DrawingUploadTab({ projectId, onProcessingStarted }: DrawingUplo
 
   // Track per-file page results for concurrent updates
   const pageResultsRef = useRef(new Map<string, PageResult[]>());
+
+  // Warn before the tab closes mid-import — the job runs in this tab; closing
+  // it strands the remaining pages (the manifest makes that visible, but the
+  // cheapest fix is not losing them in the first place).
+  useEffect(() => {
+    if (!isUploading) return;
+    const warn = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [isUploading]);
+
+  /** Best-effort manifest update — never let bookkeeping break the import. */
+  const recordJobProgress = useCallback(
+    (filePath: string, status?: 'completed' | 'cancelled') => {
+      const jobId = jobIdsRef.current.get(filePath);
+      if (!jobId) return;
+      const results = pageResultsRef.current.get(filePath) ?? [];
+      const attempted = results.filter((r) => r.status === 'success' || r.status === 'error').length;
+      updateImportJob({ jobId, projectId, pagesDone: attempted, status }).catch((err) => {
+        console.warn('[import-jobs] failed to update manifest:', err);
+      });
+    },
+    [updateImportJob, projectId],
+  );
 
   /** Upsert a page result into the ref map and update UI */
   const upsertPageResult = useCallback(
@@ -93,8 +129,8 @@ export function DrawingUploadTab({ projectId, onProcessingStarted }: DrawingUplo
         const result = await processDrawing({
           projectId,
           filePath,
-          pageNumber: totalPages > 1 ? page : undefined,
-          totalPages: totalPages > 1 ? totalPages : undefined,
+          pageNumber: page,
+          totalPages,
         });
 
         const existing = pageResultsRef.current.get(filePath)?.find((r) => r.page === page);
@@ -121,6 +157,7 @@ export function DrawingUploadTab({ projectId, onProcessingStarted }: DrawingUplo
    */
   const finalizeFile = useCallback(
     (fileName: string, filePath: string, totalPages: number) => {
+      recordJobProgress(filePath, 'completed');
       const results = pageResultsRef.current.get(filePath) ?? [];
       const totalComponentsCreated = results.reduce((sum, r) => sum + r.componentsCreated, 0);
       const errorCount = results.filter((r) => r.status === 'error').length;
@@ -159,7 +196,7 @@ export function DrawingUploadTab({ projectId, onProcessingStarted }: DrawingUplo
         });
       }
     },
-    [updateFileStatus],
+    [updateFileStatus, recordJobProgress],
   );
 
   const onDrop = useCallback(
@@ -214,6 +251,23 @@ export function DrawingUploadTab({ projectId, onProcessingStarted }: DrawingUplo
           pageResultsRef.current.set(filePath, []);
           updateFileStatus(filePath, { status: 'processing', totalPages: pageCount, pageResults: [] });
 
+          // Durable manifest BEFORE dispatch — records how many pages this
+          // upload is supposed to produce, so a dead tab can't hide the tail
+          if (user?.id) {
+            try {
+              const job = await createImportJob({
+                projectId,
+                filePath,
+                fileName: file.name,
+                totalPages: pageCount,
+                userId: user.id,
+              });
+              jobIdsRef.current.set(filePath, job.id);
+            } catch (jobErr) {
+              console.warn('[import-jobs] failed to create manifest:', jobErr);
+            }
+          }
+
           // Queue all pages for concurrent processing
           for (let page = 1; page <= pageCount; page++) {
             pageTasks.push({ fileName: file.name, filePath, page, totalPages: pageCount });
@@ -225,13 +279,34 @@ export function DrawingUploadTab({ projectId, onProcessingStarted }: DrawingUplo
         }
       }
 
+      // Fatal errors (retired model, bad API key) doom every remaining page —
+      // when one fires, cancel the rest of the job instead of burning a call
+      // (plus retries) per page.
+      let fatalError: string | null = null;
+
       // Step 3: Process all pages concurrently with a limit of PROCESSING_CONCURRENCY
       if (pageTasks.length > 0) {
         const executing = new Set<Promise<void>>();
 
         for (const task of pageTasks) {
+          if (fatalError) {
+            upsertPageResult(task.filePath, {
+              page: task.page,
+              status: 'cancelled',
+              componentsCreated: 0,
+              error: 'Cancelled — earlier page hit a fatal error',
+            });
+            continue;
+          }
+
           const p = processPage(task.fileName, task.filePath, task.page, task.totalPages)
-            .then(() => { executing.delete(p); });
+            .then((result) => {
+              executing.delete(p);
+              recordJobProgress(task.filePath);
+              if (result.status === 'error' && isFatalProcessingError(result.error)) {
+                fatalError = result.error ?? 'Fatal processing error';
+              }
+            });
           executing.add(p);
 
           if (executing.size >= PROCESSING_CONCURRENCY) {
@@ -243,8 +318,38 @@ export function DrawingUploadTab({ projectId, onProcessingStarted }: DrawingUplo
         await Promise.all(executing);
       }
 
-      // Step 4: Automatic retry of failed pages
+      // Step 4: Automatic retry of failed pages (skipped entirely when the job
+      // was cancelled — fatal errors fail identically on every retry)
       const processedFiles = new Set(pageTasks.map((t) => t.filePath));
+      if (fatalError) {
+        for (const filePath of processedFiles) {
+          const results = pageResultsRef.current.get(filePath) ?? [];
+          // Only files actually hit by the cancellation get the cancelled
+          // treatment — a file in the batch whose pages all finished before
+          // the fatal page fired (in another file) finalizes normally.
+          const wasCut =
+            results.some((r) => r.status === 'cancelled') ||
+            results.some((r) => r.status === 'error' && isFatalProcessingError(r.error));
+          const task = pageTasks.find((t) => t.filePath === filePath);
+          if (!wasCut && task) {
+            finalizeFile(task.fileName, filePath, task.totalPages);
+            continue;
+          }
+          const sorted = [...results].sort((a, b) => a.page - b.page);
+          updateFileStatus(filePath, {
+            status: 'error',
+            error: `Import cancelled: ${fatalError}`,
+            currentPage: undefined,
+            pageResults: sorted,
+          });
+          recordJobProgress(filePath, 'cancelled');
+        }
+        toast.error('Import cancelled', {
+          description: `${fatalError} — remaining pages were not processed.`,
+        });
+        setIsUploading(false);
+        return;
+      }
       for (const filePath of processedFiles) {
         let retryRound = 0;
         while (retryRound < MAX_PAGE_RETRIES) {
@@ -278,6 +383,7 @@ export function DrawingUploadTab({ projectId, onProcessingStarted }: DrawingUplo
           // Retry failed pages sequentially to minimize rate limit risk
           for (const task of failedTasks) {
             await processPage(task.fileName, task.filePath, task.page, task.totalPages);
+            recordJobProgress(task.filePath);
           }
         }
       }
@@ -292,7 +398,7 @@ export function DrawingUploadTab({ projectId, onProcessingStarted }: DrawingUplo
 
       setIsUploading(false);
     },
-    [projectId, processPage, finalizeFile, updateFileStatus, onProcessingStarted],
+    [projectId, user, processPage, finalizeFile, updateFileStatus, onProcessingStarted, createImportJob, recordJobProgress],
   );
 
   const completedCount = uploadedFiles.filter((f) => f.status === 'complete').length;
@@ -441,6 +547,8 @@ export function DrawingUploadTab({ projectId, onProcessingStarted }: DrawingUplo
                             <CheckCircle2 className="h-3.5 w-3.5 text-green-500 flex-shrink-0" />
                           ) : pr.status === 'retrying' ? (
                             <RotateCcw className="h-3.5 w-3.5 text-amber-500 animate-spin flex-shrink-0" />
+                          ) : pr.status === 'cancelled' ? (
+                            <Ban className="h-3.5 w-3.5 text-gray-400 flex-shrink-0" />
                           ) : (
                             <AlertCircle className="h-3.5 w-3.5 text-red-500 flex-shrink-0" />
                           )}
@@ -455,6 +563,9 @@ export function DrawingUploadTab({ projectId, onProcessingStarted }: DrawingUplo
                             <span className="text-amber-600">
                               Retrying (attempt {pr.retryCount ?? 1} of {MAX_PAGE_RETRIES})...
                             </span>
+                          )}
+                          {pr.status === 'cancelled' && (
+                            <span className="text-gray-500">Cancelled</span>
                           )}
                           {pr.status === 'error' && pr.error && (
                             <span className="text-red-600 truncate">

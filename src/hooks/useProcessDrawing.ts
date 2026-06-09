@@ -22,9 +22,15 @@ interface ProcessingResult {
   errors: string[];
 }
 
-async function processDrawing(request: ProcessDrawingRequest): Promise<ProcessingResult> {
+export async function processDrawing(request: ProcessDrawingRequest): Promise<ProcessingResult> {
+  // Single-page convention lives at this boundary: a 1-page file is processed
+  // whole (no pageNumber), so callers can always pass page/totalPages.
+  const body: ProcessDrawingRequest =
+    (request.totalPages ?? 1) > 1
+      ? request
+      : { projectId: request.projectId, filePath: request.filePath };
   const { data, error } = await supabase.functions.invoke<ProcessingResult>('process-drawing', {
-    body: request,
+    body,
   });
 
   if (error) {
