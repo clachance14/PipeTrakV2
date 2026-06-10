@@ -445,6 +445,38 @@ finishes jobs unattended. Codex's review argued for it ("the client was the
 job runner" is the root flaw); the schema is forward-compatible if unattended
 imports ever matter. Revisit if field users hit stranded imports.
 
+### Nozzle Trim Drawings: Nozzle Is Part of Component Identity
+
+Nozzle trim drawings (`drawing_type = 'trim'`, e.g. `D929.Trim`) have a
+per-nozzle BOM where the **same valve commodity code appears on up to 7
+nozzles** of one drawing. The iso identity key
+`{drawing_norm, commodity_code, size, seq}` assigns `seq` in Gemini extraction
+order, which is not stable across re-processing — a reprocess could silently
+re-bind installed/tested progress to the wrong nozzle's valve.
+
+**Decision (2026-06-09, Codex-confirmed)**: trim-sourced components include
+the nozzle in identity: `{drawing_norm, commodity_code, size, nozzle, seq}`,
+with `seq` scoped per nozzle (`buildIdentityKey` in
+`supabase/functions/_shared/component-builder.ts`). Equipment + nozzle are
+also stored on `drawing_bom_items` (additive migration `20260609211441`) and
+in component `attributes`; the display description is nozzle-prefixed
+(`L1A — Gate Vlv …`) so the nozzle is searchable via component search. The
+same `{nozzle} — ` convention is applied at display time by
+`src/lib/formatIdentityKey.ts` (Identity column) — deliberate duplication
+across the Deno/browser boundary; keep the separator in sync if it changes.
+Residual ambiguity (qty 2 of an identical flange on ONE nozzle) keeps plain
+seq — those parts are physically interchangeable.
+
+Extraction branches by prompt, not module: `buildBomPrompt` dispatches to
+`buildIsoBomPrompt`/`buildTrimBomPrompt` in `bom-extractor.ts`, one shared
+response schema with nullable `equipment`/`nozzle`, and `coerceBomItem`
+forces `section = 'field'` for trim (everything on a nozzle trim drawing is
+field-installed; the iso default of 'shop' would silently untrack every item).
+Trim components reuse the existing valve/flange/instrument progress templates —
+the milestone SQL stack is untouched. Verified end-to-end 2026-06-09 against
+real D929/E929 PDFs: 19 + 16 components, exact counts, zero duplicates on
+reprocess.
+
 ### TanStack Query Conventions
 
 #### Query Key Structure

@@ -27,6 +27,8 @@ function makeBomItem(overrides: Partial<BomItem>): BomItem {
     item_number: null,
     needs_review: false,
     review_reason: null,
+    equipment: null,
+    nozzle: null,
     ...overrides,
   };
 }

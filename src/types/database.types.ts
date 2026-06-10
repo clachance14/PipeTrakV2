@@ -426,12 +426,14 @@ export type Database = {
           description: string | null
           drawing_id: string
           end_connection: string | null
+          equipment: string | null
           id: string
           is_tracked: boolean | null
           item_number: number | null
           item_type: string
           material_grade: string | null
           needs_review: boolean | null
+          nozzle: string | null
           project_id: string
           quantity: number
           rating: string | null
@@ -453,12 +455,14 @@ export type Database = {
           description?: string | null
           drawing_id: string
           end_connection?: string | null
+          equipment?: string | null
           id?: string
           is_tracked?: boolean | null
           item_number?: number | null
           item_type: string
           material_grade?: string | null
           needs_review?: boolean | null
+          nozzle?: string | null
           project_id: string
           quantity?: number
           rating?: string | null
@@ -480,12 +484,14 @@ export type Database = {
           description?: string | null
           drawing_id?: string
           end_connection?: string | null
+          equipment?: string | null
           id?: string
           is_tracked?: boolean | null
           item_number?: number | null
           item_type?: string
           material_grade?: string | null
           needs_review?: boolean | null
+          nozzle?: string | null
           project_id?: string
           quantity?: number
           rating?: string | null

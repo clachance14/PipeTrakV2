@@ -22,6 +22,8 @@ const baseBomItem: BomItem = {
   item_number: null,
   needs_review: false,
   review_reason: null,
+  equipment: null,
+  nozzle: null,
 };
 
 describe('mapBomToComponentType', () => {

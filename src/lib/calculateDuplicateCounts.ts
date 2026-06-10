@@ -25,6 +25,8 @@ export function createIdentityGroupKey(identity: IdentityKey): string {
     return `pipe|${identity.pipe_id}`
   }
 
-  // Standard format
-  return `${identity.drawing_norm}|${identity.commodity_code}|${identity.size}`
+  // Standard format. Trim components include the nozzle so the same commodity
+  // code on different nozzles forms separate groups (seq restarts per nozzle).
+  const base = `${identity.drawing_norm}|${identity.commodity_code}|${identity.size}`
+  return identity.nozzle ? `${base}|${identity.nozzle}` : base
 }

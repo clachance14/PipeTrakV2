@@ -44,6 +44,10 @@ export interface BomItem {
   item_number: number | null;
   needs_review: boolean;
   review_reason: string | null;
+  /** Equipment tag from nozzle trim drawings (e.g. "D-929"). null for iso. */
+  equipment: string | null;
+  /** Nozzle identifier from nozzle trim drawings (e.g. "L1A"). null for iso. */
+  nozzle: string | null;
 }
 
 export interface BomExtractionResult {

@@ -114,6 +114,11 @@ export interface SequenceIdentityKey {
   commodity_code: string;
   size: string;
   seq: number;
+  /** Present for nozzle-trim-sourced components. The nozzle is part of identity
+   *  because the same commodity code appears on many nozzles of one trim
+   *  drawing, and extraction-order seq alone would re-bind progress to the
+   *  wrong nozzle's component on reprocess. */
+  nozzle?: string;
 }
 
 export type ComponentIdentityKey =
@@ -129,13 +134,17 @@ export type ComponentIdentityKey =
  * For pipe/threaded_pipe: uses generatePipeAggregateId().
  * For instrument: sequence-based with seq always = 1.
  * For all others: sequence-based with the provided seq number.
+ *
+ * When `nozzle` is provided (nozzle trim drawings), sequence-based identities
+ * include it and seq is scoped per nozzle by the caller.
  */
 export function buildIdentityKey(
   typeLower: string,
   drawingNorm: string,
   cmdtyCode: string,
   sizeRaw: string | undefined,
-  seq: number
+  seq: number,
+  nozzle?: string | null
 ): ComponentIdentityKey {
   if (typeLower === 'spool') {
     return { spool_id: cmdtyCode };
@@ -149,22 +158,18 @@ export function buildIdentityKey(
     return { pipe_id: generatePipeAggregateId(drawingNorm, sizeRaw, cmdtyCode) };
   }
 
-  if (isNoExplosionType(typeLower)) {
-    return {
-      drawing_norm: drawingNorm,
-      commodity_code: cmdtyCode,
-      size: normalizeSize(sizeRaw),
-      seq: 1,
-    };
-  }
-
-  // Default: exploded sequence-based
-  return {
+  const base: SequenceIdentityKey = {
     drawing_norm: drawingNorm,
     commodity_code: cmdtyCode,
     size: normalizeSize(sizeRaw),
-    seq,
+    seq: isNoExplosionType(typeLower) ? 1 : seq,
   };
+
+  if (nozzle != null && nozzle !== '') {
+    return { ...base, nozzle };
+  }
+
+  return base;
 }
 
 // ---------------------------------------------------------------------------

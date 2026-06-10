@@ -101,6 +101,10 @@ export function formatIdentityKey(
 
   const { commodity_code, size, seq } = key
 
+  // Trim-drawing components carry their nozzle — the field's locator.
+  // Prefix it so identical commodity codes on different nozzles are tellable apart.
+  const nozzlePrefix = 'nozzle' in key && key.nozzle ? `${key.nozzle} — ` : ''
+
   // Check if size should be displayed
   const hasSize = size && size !== 'NOSIZE' && size !== ''
 
@@ -113,22 +117,22 @@ export function formatIdentityKey(
   // Instruments don't include sequential suffix
   if (type === 'instrument') {
     if (sizeDisplay) {
-      return `${commodity_code} ${sizeDisplay}`.trim()
+      return `${nozzlePrefix}${commodity_code} ${sizeDisplay}`.trim()
     }
-    return commodity_code.trim()
+    return `${nozzlePrefix}${commodity_code}`.trim()
   }
 
   // Non-instruments with multiple instances show "seq of totalCount"
   if (totalCount && totalCount > 1) {
     if (sizeDisplay) {
-      return `${commodity_code} ${sizeDisplay} ${seq} of ${totalCount}`.trim()
+      return `${nozzlePrefix}${commodity_code} ${sizeDisplay} ${seq} of ${totalCount}`.trim()
     }
-    return `${commodity_code} ${seq} of ${totalCount}`.trim()
+    return `${nozzlePrefix}${commodity_code} ${seq} of ${totalCount}`.trim()
   }
 
   // Single instances (or when totalCount not provided) show clean UI without suffix
   if (sizeDisplay) {
-    return `${commodity_code} ${sizeDisplay}`.trim()
+    return `${nozzlePrefix}${commodity_code} ${sizeDisplay}`.trim()
   }
-  return commodity_code.trim()
+  return `${nozzlePrefix}${commodity_code}`.trim()
 }

@@ -30,6 +30,8 @@ Unique identifier for components composed of four fields:
 }
 ```
 
+Components sourced from a [Nozzle Trim Drawing](#nozzle-trim-drawing) add a fifth field, `nozzle` (e.g., `"L1A"`), and `seq` restarts per nozzle.
+
 Normalization formula: `UPPER(TRIM(regexp_replace(raw, '\s+', ' ', 'g')))`
 
 See also: [Drawing Normalization](#drawing-normalization)
@@ -42,6 +44,11 @@ Process of standardizing drawing numbers for consistent identity key generation:
 - Apply via PostgreSQL: `UPPER(TRIM(regexp_replace(raw, '\s+', ' ', 'g')))`
 
 Example: `"  p-001  "` → `"P-001"`
+
+### Nozzle Trim Drawing
+Equipment drawing showing the loose trim material (valves, blind flanges, gaskets, instruments) installed on each nozzle of a vessel, exchanger, or tank. Unlike an isometric, the BOM is a per-nozzle table (`Equipment | Nozzle | NPD | Part Description | Commodity Code | Total`) with no shop/field sections, no line number, no pipe footage, and no welds — everything is field-installed. The nozzle identifier (e.g., `L1A`, `P1`, `S2`) is the locator a field crew uses to find the work. Classified by the AI pipeline as `drawing_type = 'trim'`.
+
+Not to be confused with galvanized threaded "piping trim" drawings, which carry pipe footage and trigger threaded-pipe detection.
 
 ### Material Takeoff
 List of components extracted from engineering drawings, typically imported via CSV. Contains component specifications (drawing, commodity code, size, quantity) used to populate the component database.

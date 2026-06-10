@@ -75,6 +75,8 @@ export type IdentityKey =
       size: string
       /** Sequential number for duplicate commodity codes on same drawing */
       seq: number
+      /** Nozzle identifier for trim-drawing components (e.g., "L1A"). seq restarts per nozzle. */
+      nozzle?: string
     }
 
 // ============================================================================

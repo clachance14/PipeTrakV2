@@ -422,8 +422,8 @@ export function DrawingUploadTab({ projectId, onProcessingStarted }: DrawingUplo
       <div className="mb-6">
         <h2 className="text-2xl font-bold mb-2">Drawing Upload</h2>
         <p className="text-gray-600">
-          Upload ISO drawing PDFs. AI will extract the title block and bill of materials to create
-          tracked field components. Multi-sheet PDFs are processed page by page.
+          Upload ISO or equipment trim drawing PDFs. AI will extract the title block and bill of
+          materials to create tracked field components. Multi-sheet PDFs are processed page by page.
         </p>
       </div>
 

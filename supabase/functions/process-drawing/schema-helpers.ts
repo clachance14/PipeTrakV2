@@ -40,6 +40,8 @@ export interface DrawingBomItemInsert {
   created_by?: string | null;
   created_at?: string;
   subsection?: string | null;
+  equipment?: string | null;
+  nozzle?: string | null;
 }
 
 /**
@@ -88,6 +90,8 @@ export function buildDrawingBomItem(params: {
   needsReview?: boolean;
   reviewReason?: string | null;
   subsection?: string | null;
+  equipment?: string | null;
+  nozzle?: string | null;
 }): DrawingBomItemInsert {
   return {
     drawing_id: params.drawingId,
@@ -113,6 +117,8 @@ export function buildDrawingBomItem(params: {
     is_tracked: false,
     created_by: params.userId,
     subsection: params.subsection ?? null,
+    equipment: params.equipment ?? null,
+    nozzle: params.nozzle ?? null,
   };
 }
 

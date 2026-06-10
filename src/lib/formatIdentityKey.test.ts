@@ -281,4 +281,53 @@ describe('formatIdentityKey', () => {
       expect(result).toBe('ME-55402 1/2"')
     })
   })
+
+  describe('Trim drawing components (nozzle in identity)', () => {
+    it('prefixes the nozzle for trim-sourced valves', () => {
+      const key: IdentityKey = {
+        drawing_norm: 'D929.TRIM',
+        commodity_code: 'VGATU-CSCCFLR01D-002',
+        size: '2',
+        seq: 1,
+        nozzle: 'L1A'
+      }
+      const result = formatIdentityKey(key, 'valve')
+      expect(result).toBe('L1A — VGATU-CSCCFLR01D-002 2"')
+    })
+
+    it('prefixes the nozzle for trim-sourced instruments', () => {
+      const key: IdentityKey = {
+        drawing_norm: 'D929.TRIM',
+        commodity_code: 'LIT-94001.1',
+        size: '2',
+        seq: 1,
+        nozzle: 'L1A'
+      }
+      const result = formatIdentityKey(key, 'instrument')
+      expect(result).toBe('L1A — LIT-94001.1 2"')
+    })
+
+    it('keeps seq-of-total suffix within a nozzle', () => {
+      const key: IdentityKey = {
+        drawing_norm: 'E929.TRIM',
+        commodity_code: 'FWNABLIRACR1457',
+        size: '2',
+        seq: 2,
+        nozzle: 'E1'
+      }
+      const result = formatIdentityKey(key, 'flange', 2)
+      expect(result).toBe('E1 — FWNABLIRACR1457 2" 2 of 2')
+    })
+
+    it('does not prefix when nozzle is absent', () => {
+      const key: IdentityKey = {
+        drawing_norm: 'P-001',
+        commodity_code: 'VBALU-001',
+        size: '2',
+        seq: 1
+      }
+      const result = formatIdentityKey(key, 'valve')
+      expect(result).toBe('VBALU-001 2"')
+    })
+  })
 })

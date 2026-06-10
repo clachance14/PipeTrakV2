@@ -9,7 +9,33 @@ import { normalizeSpec } from '../_shared/normalize-spec.ts';
 
 // ── Prompt ─────────────────────────────────────────────────────────────
 
-function buildBomPrompt(ctx: TitleBlockData | null): string {
+/**
+ * Selects the BOM extraction prompt by drawing type.
+ * Iso drawings use the shop/field sectioned BOM prompt; nozzle trim drawings
+ * use the per-nozzle table prompt. Exported for testing.
+ */
+export function buildBomPrompt(ctx: TitleBlockData | null): string {
+  if (ctx?.drawing_type === 'trim') {
+    return buildTrimBomPrompt(ctx);
+  }
+  return buildIsoBomPrompt(ctx);
+}
+
+function buildContextLines(ctx: TitleBlockData | null): string[] {
+  if (!ctx) return [];
+  const lines: string[] = ['<drawing_context>'];
+  lines.push(`Drawing Type: ${ctx.drawing_type ?? 'iso'}`);
+  if (ctx.spec) lines.push(`Piping Spec: ${ctx.spec}`);
+  if (ctx.material) lines.push(`Material: ${ctx.material}`);
+  if (ctx.schedule) lines.push(`Schedule: ${ctx.schedule}`);
+  if (ctx.line_number) lines.push(`Line Number: ${ctx.line_number}`);
+  lines.push('Use this context to inform your extraction but extract values as shown in the BOM.');
+  lines.push('</drawing_context>');
+  lines.push('');
+  return lines;
+}
+
+function buildIsoBomPrompt(ctx: TitleBlockData | null): string {
   const lines: string[] = [];
 
   lines.push(
@@ -19,17 +45,7 @@ function buildBomPrompt(ctx: TitleBlockData | null): string {
   );
 
   // Inject title block context from Call 1
-  if (ctx) {
-    lines.push('<drawing_context>');
-    lines.push(`Drawing Type: ${ctx.drawing_type ?? 'iso'}`);
-    if (ctx.spec) lines.push(`Piping Spec: ${ctx.spec}`);
-    if (ctx.material) lines.push(`Material: ${ctx.material}`);
-    if (ctx.schedule) lines.push(`Schedule: ${ctx.schedule}`);
-    if (ctx.line_number) lines.push(`Line Number: ${ctx.line_number}`);
-    lines.push('Use this context to inform your extraction but extract values as shown in the BOM.');
-    lines.push('</drawing_context>');
-    lines.push('');
-  }
+  lines.push(...buildContextLines(ctx));
 
   lines.push(
     '<bom_structure>',
@@ -146,6 +162,75 @@ function buildBomPrompt(ctx: TitleBlockData | null): string {
   return lines.join('\n');
 }
 
+function buildTrimBomPrompt(ctx: TitleBlockData | null): string {
+  const lines: string[] = [];
+
+  lines.push(
+    'You are extracting the Bill of Materials (BOM) from an equipment NOZZLE TRIM drawing.',
+    'The BOM table is at the TOP-RIGHT of the drawing with columns:',
+    'Equipment | Nozzle | NPD | Part Description | Commodity Code | NPD | Total',
+    '',
+  );
+
+  lines.push(...buildContextLines(ctx));
+
+  lines.push(
+    '<trim_structure>',
+    'This is a per-nozzle materials table, NOT a shop/field sectioned BOM:',
+    '- Rows are grouped by nozzle (e.g. L1A, L1B, P1, S1, T3). The Equipment and',
+    '  Nozzle cells are printed only on the FIRST row of each group. For',
+    '  continuation rows where those cells are blank, carry the previous',
+    '  equipment and nozzle forward.',
+    '- Set "equipment" (e.g. "D-929") and "nozzle" (e.g. "L1A") on EVERY item.',
+    '- quantity comes from the Total column. uom is "EA".',
+    '- size comes from the NPD column ("2 in" → "2", "3 in" → "3").',
+    '- ALL items on a trim drawing are field-installed: set section="field" for',
+    '  every item. There are no shop materials on a nozzle trim drawing.',
+    '- item_type is "material" for every row; trim drawings have no pipe supports.',
+    '</trim_structure>',
+    '',
+  );
+
+  lines.push(
+    '<classification_rules>',
+    '- classification: ALL LOWERCASE, be specific:',
+    '  Valves: "gate valve", "ball valve", "check valve", "globe valve", "butterfly valve", "plug valve"',
+    '  Flanges: "blind flange" (Blind Flg), "flange wn" (Flg WN), "flange so", "flange lj"',
+    '  Gaskets: "gasket" — GMG, SWG, CWG, and similar gasket rows are all "gasket"',
+    '- Instrument rows: the Part Description AND Commodity Code are both the',
+    '  instrument tag itself (e.g. LIT-94001.1, PT-94003, TW-94002, PIT-93902).',
+    '  Set subsection="instruments" and classify by tag prefix:',
+    '  LIT/LT → "level transmitter", PT/PIT → "pressure transmitter",',
+    '  TW → "thermowell", TI/TIT → "temperature indicator", FE → "flow element".',
+    '  Keep the tag as the commodity_code.',
+    '- All non-instrument rows: subsection="line_items".',
+    '</classification_rules>',
+    '',
+  );
+
+  lines.push(
+    '<valve_end_connections>',
+    'For valves, populate end_connection from the description:',
+    '"Flg", "FLG", "Flanged", "RF" → "RFWN". "THD", "Threaded" → "THD".',
+    '</valve_end_connections>',
+    '',
+    '<size_rules>',
+    'NPS as decimal. Sub-1": "0.5" (1/2"), "0.75" (3/4"). Whole: "2", "3", "1.5" (1-1/2").',
+    '</size_rules>',
+    '',
+  );
+
+  lines.push(
+    'CRITICAL: The "description" field must contain the EXACT text from the BOM row.',
+    'Copy it character-for-character. Do NOT rewrite, summarize, or expand.',
+    '',
+    'Extract EVERY row from the table. Return { "items": [...], "is_threaded_pipe": false }.',
+    'If no BOM items found, return { "items": [], "is_threaded_pipe": false }.',
+  );
+
+  return lines.join('\n');
+}
+
 // ── JSON Schema for structured output ──────────────────────────────────
 
 const BOM_ITEM_SCHEMA = {
@@ -252,12 +337,22 @@ const BOM_ITEM_SCHEMA = {
       description: 'Explanation of why needs_review is true (e.g. "quantity_not_in_bom", "ambiguous_size"). null if needs_review is false.',
       nullable: true,
     },
+    equipment: {
+      type: 'STRING',
+      description: 'Equipment tag from the Equipment column on nozzle trim drawings (e.g. "D-929"). Carry forward when blank on continuation rows. null on non-trim drawings.',
+      nullable: true,
+    },
+    nozzle: {
+      type: 'STRING',
+      description: 'Nozzle identifier from the Nozzle column on nozzle trim drawings (e.g. "L1A", "P1", "S2"). Carry forward when blank on continuation rows. null on non-trim drawings.',
+      nullable: true,
+    },
   },
   required: [
     'item_number', 'item_type', 'classification', 'section', 'subsection', 'description',
     'size', 'size_2', 'quantity', 'uom', 'spec', 'material_grade',
     'schedule', 'schedule_2', 'rating', 'commodity_code', 'end_connection',
-    'needs_review', 'review_reason',
+    'needs_review', 'review_reason', 'equipment', 'nozzle',
   ],
 };
 
@@ -354,8 +449,18 @@ function normalizeEndConnection(raw: string | null): string | null {
 
 // ── Item coercion ──────────────────────────────────────────────────────
 
-function coerceBomItem(item: unknown): BomItem {
+/**
+ * Coerce a raw Gemini BOM item into a typed BomItem.
+ * Section defaulting is drawing-type aware: iso BOMs default unknown sections
+ * to 'shop' (untracked), while nozzle trim drawings are entirely
+ * field-installed so section is always 'field'. Exported for testing.
+ */
+export function coerceBomItem(
+  item: unknown,
+  drawingType: TitleBlockData['drawing_type'] = 'iso',
+): BomItem {
   const raw = (item !== null && typeof item === 'object' ? item : {}) as Record<string, unknown>;
+  const isTrim = drawingType === 'trim';
 
   const needsReview = raw.needs_review === true;
 
@@ -366,10 +471,19 @@ function coerceBomItem(item: unknown): BomItem {
     ? (subsectionRaw as BomItem['subsection'])
     : 'line_items';
 
+  // Equipment tags and nozzle identifiers are uppercase by convention, and both
+  // participate in grouping/identity — normalize case so Gemini variance
+  // ("d-929" vs "D-929") cannot split groups.
+  const coerceTrimField = (value: unknown): string | null => {
+    if (!isTrim || value == null) return null;
+    const v = String(value).trim().toUpperCase();
+    return v || null;
+  };
+
   return {
     item_type: raw.item_type === 'support' ? 'support' : 'material',
     classification: String(raw.classification ?? 'unknown'),
-    section: raw.section === 'field' ? 'field' : 'shop',
+    section: isTrim ? 'field' : (raw.section === 'field' ? 'field' : 'shop'),
     subsection,
     description: raw.description != null ? String(raw.description) : null,
     size: normalizeSizeField(raw.size != null ? String(raw.size) : null),
@@ -389,6 +503,8 @@ function coerceBomItem(item: unknown): BomItem {
     item_number: raw.item_number != null ? Number(raw.item_number) || null : null,
     needs_review: needsReview,
     review_reason: raw.review_reason != null ? String(raw.review_reason) : null,
+    equipment: coerceTrimField(raw.equipment),
+    nozzle: coerceTrimField(raw.nozzle),
   } satisfies BomItem;
 }
 
@@ -414,7 +530,8 @@ export async function extractBom(
     console.warn('[bom-extractor] Gemini returned 0 items after retries.');
   }
 
-  const items: BomItem[] = rawItems.map((item) => coerceBomItem(item));
+  const drawingType = titleBlockContext?.drawing_type ?? 'iso';
+  const items: BomItem[] = rawItems.map((item) => coerceBomItem(item, drawingType));
 
   return {
     data: { items, is_threaded_pipe: isThreadedPipe },

@@ -330,6 +330,8 @@ async function processDrawing(
         itemNumber: item.item_number,
         needsReview: item.needs_review,
         reviewReason: item.review_reason,
+        equipment: item.equipment,
+        nozzle: item.nozzle,
         userId,
       }),
     );
@@ -435,6 +437,51 @@ async function processDrawing(
       item.commodity_code || item.classification.replace(/\s+/g, '_').toUpperCase();
     const sizeNorm = normalizeSize(item.size);
 
+    // Nozzle trim drawings: prefix the nozzle into the display description so
+    // field crews can locate the work, and carry equipment/nozzle as attributes.
+    const displayDescription = item.nozzle
+      ? (item.description ? `${item.nozzle} — ${item.description}` : item.nozzle)
+      : (item.description ?? '');
+    const trimAttrs: Record<string, string> = {
+      ...(item.equipment ? { equipment: item.equipment } : {}),
+      ...(item.nozzle ? { nozzle: item.nozzle } : {}),
+    };
+
+    // Shared insert path for discrete (non-aggregate) components — instruments
+    // and exploded types build identical rows; only the identity key differs.
+    const pushDiscreteInsert = (identityKey: ReturnType<typeof buildIdentityKey>) => {
+      const lookupKey = buildIdentityLookupKey(
+        componentType,
+        identityKey as Record<string, unknown>,
+      );
+      if (existingKeys.has(lookupKey)) return;
+
+      componentInserts.push({
+        project_id: projectId,
+        component_type: componentType,
+        drawing_id: drawingId,
+        progress_template_id: templateId,
+        identity_key: identityKey,
+        attributes: {
+          ...trimAttrs,
+          description: displayDescription,
+          size: item.size ?? '',
+          size_2: item.size_2 ?? '',
+          spec: item.spec ?? '',
+          schedule: item.schedule ?? '',
+          material_grade: item.material_grade ?? '',
+          rating: item.rating ?? '',
+          cmdty_code: cmdtyCode,
+          end_connection: item.end_connection ?? '',
+          item_number: item.item_number,
+        },
+        current_milestones: {},
+        created_by: userId,
+      });
+      existingKeys.add(lookupKey);
+      trackedClassifications.add(item.classification);
+    };
+
     if (isAggregateType(componentType)) {
       // ── Pipe / Threaded Pipe: aggregate model ──
       const pipeId = generatePipeAggregateId(drawingNoNorm, item.size, cmdtyCode);
@@ -499,89 +546,30 @@ async function processDrawing(
       }
     } else if (isNoExplosionType(componentType)) {
       // ── Instrument: no quantity explosion, seq always 1 ──
-      const identityKey = buildIdentityKey(
-        componentType,
-        drawingNoNorm,
-        cmdtyCode,
-        item.size,
-        1,
+      pushDiscreteInsert(
+        buildIdentityKey(componentType, drawingNoNorm, cmdtyCode, item.size, 1, item.nozzle),
       );
-      const lookupKey = buildIdentityLookupKey(
-        componentType,
-        identityKey as Record<string, unknown>,
-      );
-
-      if (!existingKeys.has(lookupKey)) {
-        componentInserts.push({
-          project_id: projectId,
-          component_type: componentType,
-          drawing_id: drawingId,
-          progress_template_id: templateId,
-          identity_key: identityKey,
-          attributes: {
-            description: item.description ?? '',
-            size: item.size ?? '',
-            size_2: item.size_2 ?? '',
-            spec: item.spec ?? '',
-            schedule: item.schedule ?? '',
-            material_grade: item.material_grade ?? '',
-            rating: item.rating ?? '',
-            cmdty_code: cmdtyCode,
-            end_connection: item.end_connection ?? '',
-            item_number: item.item_number,
-          },
-          current_milestones: {},
-          created_by: userId,
-        });
-        existingKeys.add(lookupKey);
-        trackedClassifications.add(item.classification);
-      }
     } else if (isExplodedType(componentType)) {
       // ── Valve/Flange/Support/Fitting/Tubing/Hose/Misc: quantity explosion ──
-      const seqKey = `${componentType}::${drawingNoNorm}::${cmdtyCode}::${sizeNorm}`;
+      // Seq counters are scoped by "identity minus seq", serialized through the
+      // same canonical key builder used for dedup — so any new identity
+      // discriminator (like nozzle, which keeps re-extraction row order from
+      // re-binding progress across nozzles) is added in one place.
+      const seqKey = buildIdentityLookupKey(componentType, {
+        drawing_norm: drawingNoNorm,
+        commodity_code: cmdtyCode,
+        size: sizeNorm,
+        ...(item.nozzle ? { nozzle: item.nozzle } : {}),
+      });
 
       for (let i = 0; i < item.quantity; i++) {
         // Get the next available sequence number for this key
         const currentSeq = (seqCounters.get(seqKey) ?? 0) + 1;
         seqCounters.set(seqKey, currentSeq);
 
-        const identityKey = buildIdentityKey(
-          componentType,
-          drawingNoNorm,
-          cmdtyCode,
-          item.size,
-          currentSeq,
+        pushDiscreteInsert(
+          buildIdentityKey(componentType, drawingNoNorm, cmdtyCode, item.size, currentSeq, item.nozzle),
         );
-        const lookupKey = buildIdentityLookupKey(
-          componentType,
-          identityKey as Record<string, unknown>,
-        );
-
-        if (!existingKeys.has(lookupKey)) {
-          componentInserts.push({
-            project_id: projectId,
-            component_type: componentType,
-            drawing_id: drawingId,
-            progress_template_id: templateId,
-            identity_key: identityKey,
-            attributes: {
-              description: item.description ?? '',
-              size: item.size ?? '',
-              size_2: item.size_2 ?? '',
-              spec: item.spec ?? '',
-              schedule: item.schedule ?? '',
-              material_grade: item.material_grade ?? '',
-              rating: item.rating ?? '',
-              cmdty_code: cmdtyCode,
-              end_connection: item.end_connection ?? '',
-              item_number: item.item_number,
-            },
-            current_milestones: {},
-            created_by: userId,
-          });
-          existingKeys.add(lookupKey);
-          trackedClassifications.add(item.classification);
-        }
       }
     }
   }

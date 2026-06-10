@@ -95,4 +95,37 @@ describe('calculateDuplicateCounts', () => {
     const result = calculateDuplicateCounts(components)
     expect(result.get('P-001|EQUIP-001|NOSIZE')).toBe(2)
   })
+
+  it('groups trim components per nozzle, not per drawing', () => {
+    const valve = (nozzle: string, seq: number) => ({
+      identity_key: {
+        drawing_norm: 'D929.TRIM',
+        commodity_code: 'VGATU-CSCCFLR01D-002',
+        size: '2',
+        seq,
+        nozzle
+      }
+    })
+    const components = [valve('L1A', 1), valve('L1B', 1), valve('P1', 1)]
+
+    const result = calculateDuplicateCounts(components)
+    expect(result.get('D929.TRIM|VGATU-CSCCFLR01D-002|2|L1A')).toBe(1)
+    expect(result.get('D929.TRIM|VGATU-CSCCFLR01D-002|2|L1B')).toBe(1)
+    expect(result.get('D929.TRIM|VGATU-CSCCFLR01D-002|2')).toBeUndefined()
+  })
+
+  it('counts duplicates within one nozzle', () => {
+    const flange = (seq: number) => ({
+      identity_key: {
+        drawing_norm: 'E929.TRIM',
+        commodity_code: 'FWNABLIRACR1457',
+        size: '2',
+        seq,
+        nozzle: 'E1'
+      }
+    })
+
+    const result = calculateDuplicateCounts([flange(1), flange(2)])
+    expect(result.get('E929.TRIM|FWNABLIRACR1457|2|E1')).toBe(2)
+  })
 })

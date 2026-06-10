@@ -15,6 +15,22 @@ Complete project status, feature history, and bug fix documentation for PipeTrak
 
 ## Completed Features
 
+### Nozzle Trim Drawing Support (2026-06-09) - PRODUCTION READY
+
+AI drawing pipeline now processes equipment nozzle trim drawings (`drawing_type = 'trim'`) end-to-end.
+
+**Key Capabilities**:
+- ✅ Trim-specific BOM extraction prompt (per-nozzle table: Equipment | Nozzle | NPD | Description | Commodity Code | Total)
+- ✅ Equipment + nozzle stored on `drawing_bom_items` (migration `20260609211441`) and component `attributes`
+- ✅ Nozzle included in trim component identity keys — reprocessing cannot re-bind progress across nozzles (verified: 0 duplicates on reprocess)
+- ✅ All trim items field-installed (`section = 'field'`); gaskets auto-excluded as consumables
+- ✅ Reuses existing valve/flange/instrument progress templates — milestone stack untouched
+- ✅ Verified against real Dark Knight drawings: D929.Trim → 19 components, E929.Trim → 16 components, exact per-PDF counts
+
+📁 **Documentation**: KNOWLEDGE-BASE "Nozzle Trim Drawings" entry, GLOSSARY "Nozzle Trim Drawing"
+
+---
+
 ### Feature 029: React PDF Reports (2025-11-21) - PRODUCTION READY
 
 Component-based PDF generation for professional field weld progress reports.
