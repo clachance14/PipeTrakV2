@@ -133,6 +133,7 @@ export function useComponents(
 
       return transformedData;
     },
+    enabled: !!projectId,
     staleTime: 2 * 60 * 1000, // 2 minutes (components change frequently)
   });
 }

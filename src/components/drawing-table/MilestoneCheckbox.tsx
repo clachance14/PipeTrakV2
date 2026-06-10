@@ -98,13 +98,14 @@ export function MilestoneCheckbox({
     )
   }
 
-  // Mobile: big touch-friendly container with visual feedback
+  // Mobile: big touch-friendly container with visual feedback. A label wraps
+  // the checkbox so taps anywhere in the 44px container activate it natively —
+  // one toggle source, no container click handler to double-fire
   return (
     <TooltipProvider>
       <Tooltip>
         <TooltipTrigger asChild>
-          <div
-            onClick={() => !disabled && onChange(!checked)}
+          <label
             className={cn(
               'flex items-center gap-2 w-full',
               'rounded-md border px-2 py-2',
@@ -117,25 +118,8 @@ export function MilestoneCheckbox({
                 : 'bg-white border-slate-300 cursor-pointer'
             )}
           >
-            <Checkbox
-              checked={checked}
-              onCheckedChange={onChange}
-              disabled={disabled}
-              aria-label={`${milestone.name} milestone`}
-              className={cn(
-                disabled ? 'cursor-not-allowed' : 'cursor-pointer',
-                'h-5 w-5'
-              )}
-            />
-            <span
-              className={cn(
-                'text-xs font-medium truncate',
-                disabled ? 'cursor-not-allowed text-muted-foreground' : 'cursor-pointer'
-              )}
-            >
-              {displayLabel}
-            </span>
-          </div>
+            {content}
+          </label>
         </TooltipTrigger>
         <TooltipContent>
           <p>{milestone.weight}% of total progress</p>

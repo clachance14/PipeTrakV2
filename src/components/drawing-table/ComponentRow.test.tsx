@@ -8,16 +8,6 @@ vi.mock('@/hooks/useMobileDetection', () => ({
   useMobileDetection: () => false
 }))
 
-vi.mock('@/hooks/useNetworkStatus', () => ({
-  useNetworkStatus: () => true
-}))
-
-vi.mock('@/hooks/useOfflineQueue', () => ({
-  useOfflineQueue: () => ({
-    enqueue: vi.fn()
-  })
-}))
-
 vi.mock('react-router-dom', () => ({
   useNavigate: () => vi.fn()
 }))

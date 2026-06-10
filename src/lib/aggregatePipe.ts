@@ -32,11 +32,20 @@ export function isAggregatePipe(
   return identityKey.pipe_id?.endsWith('-AGG') ?? false
 }
 
+/** The slice of a component this module actually reads */
+export type MilestoneValueComponent = Pick<
+  ComponentRow,
+  'component_type' | 'identity_key' | 'attributes' | 'current_milestones'
+>
+
 /**
  * Gets the current milestone value as a percentage for display.
  *
- * For aggregate threaded pipes, converts from absolute LF to percentage.
- * For all other components, returns the stored percentage directly.
+ * Canonical storage (since the unified progress migration) is a percentage
+ * under the template milestone name — update_component_milestone writes that
+ * key and calculate_component_percent reads it. Aggregate threaded pipes
+ * seeded before any milestone update may instead carry legacy '_LF'
+ * absolute-footage keys, used here only as a fallback.
  *
  * @param component - The component row
  * @param milestoneName - The milestone name (e.g., 'Receive', 'Install')
@@ -44,28 +53,29 @@ export function isAggregatePipe(
  * @returns The milestone value as a percentage (0-100)
  */
 export function getMilestonePercentValue(
-  component: ComponentRow,
+  component: MilestoneValueComponent,
   milestoneName: string,
   isPartialMilestone: boolean
 ): number {
-  const isAggPipe = isAggregatePipe(component.component_type, component.identity_key)
-  const isThreadedPipe = component.component_type === 'threaded_pipe'
+  const percentValue = component.current_milestones[milestoneName]
+  if (typeof percentValue === 'number') {
+    return percentValue
+  }
 
-  // Only aggregate THREADED pipes store milestones with _LF suffix
-  if (isAggPipe && isThreadedPipe && isPartialMilestone) {
-    const lfKey = `${milestoneName}_LF`
-    const lfValue = component.current_milestones[lfKey]
+  // Legacy fallback: aggregate threaded pipe with '_LF' absolute footage
+  if (
+    isPartialMilestone &&
+    component.component_type === 'threaded_pipe' &&
+    isAggregatePipe(component.component_type, component.identity_key)
+  ) {
+    const lfValue = component.current_milestones[`${milestoneName}_LF`]
     const totalLF = component.attributes?.total_linear_feet ?? 0
-
     if (typeof lfValue === 'number' && totalLF > 0) {
       return Math.round((lfValue / totalLF) * 100)
     }
-    return 0
   }
 
-  // All other components (including regular pipe aggregates) use standard percentage keys
-  const currentValue = component.current_milestones[milestoneName]
-  return typeof currentValue === 'number' ? currentValue : 0
+  return 0
 }
 
 /**

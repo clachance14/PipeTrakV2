@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient, type QueryKey } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
 import { toast } from 'sonner'
 import type {
@@ -25,7 +25,7 @@ export function useUpdateMilestone() {
     MilestoneUpdateResponse,
     Error,
     MilestoneUpdatePayload,
-    { previous: ComponentRow[] | undefined }
+    { previous: Array<[QueryKey, ComponentRow[] | undefined]> }
   >({
     mutationFn: async (payload: MilestoneUpdatePayload) => {
       // Convert boolean to numeric (100 or 0) for discrete milestones
@@ -90,11 +90,11 @@ export function useUpdateMilestone() {
       // Cancel any outgoing refetches to avoid overwriting optimistic update
       await queryClient.cancelQueries({ queryKey: ['components'] })
 
-      // Snapshot the previous value for rollback
-      const previous = queryClient.getQueryData<ComponentRow[]>([
-        'components',
-        { drawing_id: payload.component_id },
-      ])
+      // Snapshot every components query for rollback — the optimistic update
+      // below touches all of them, so the error path must restore all of them
+      const previous = queryClient.getQueriesData<ComponentRow[]>({
+        queryKey: ['components'],
+      })
 
       // Optimistically update cache
       // Note: We can't easily determine the drawing_id from payload alone,
@@ -127,13 +127,10 @@ export function useUpdateMilestone() {
       return { previous }
     },
 
-    onError: (error, payload, context) => {
+    onError: (error, _payload, context) => {
       // Rollback optimistic update on error
-      if (context?.previous) {
-        queryClient.setQueryData(
-          ['components', { drawing_id: payload.component_id }],
-          context.previous
-        )
+      for (const [queryKey, data] of context?.previous ?? []) {
+        queryClient.setQueryData(queryKey, data)
       }
 
       // Show error toast

@@ -77,6 +77,7 @@ export function usePackageReadiness(
       if (error) throw error;
       return data || [];
     },
+    enabled: !!projectId,
     staleTime: 60 * 1000, // 1 minute (matches materialized view refresh)
   });
 

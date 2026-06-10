@@ -1,10 +1,10 @@
-import { useRef, useMemo, forwardRef, useImperativeHandle, useEffect } from 'react'
+import { useRef, useMemo, forwardRef, useImperativeHandle } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { DrawingRow } from './DrawingRow'
 import { ComponentRow } from './ComponentRow'
 import { DrawingTableSkeleton } from './DrawingTableSkeleton'
 import { DrawingTableHeader } from './DrawingTableHeader'
-import { isElementVisible, shouldScrollToElement, scrollToElement } from '@/utils/scroll-helpers'
+import { useExpansionAnchor } from './useExpansionAnchor'
 import { isAggregatePipe } from '@/lib/aggregatePipe'
 import type { DrawingRow as DrawingRowType, ComponentRow as ComponentRowType, SortField, SortDirection } from '@/types/drawing-table.types'
 
@@ -75,39 +75,6 @@ export const DrawingTable = forwardRef<DrawingTableHandle, DrawingTableProps>(fu
   showManhours = false,
 }, ref) {
   const parentRef = useRef<HTMLDivElement>(null)
-  const prevExpandedIdRef = useRef<string | null>(null)
-
-  // Smart scroll when expansion changes
-  useEffect(() => {
-    if (!parentRef.current) return
-
-    const isExpanding = expandedDrawingId && expandedDrawingId !== prevExpandedIdRef.current
-
-    // Only scroll when expanding (not collapsing)
-    if (isExpanding) {
-      // Small delay to allow DOM to update with expanded state
-      const timeoutId = setTimeout(() => {
-        if (!parentRef.current) return
-
-        const drawingElement = parentRef.current.querySelector(
-          `[data-drawing-id="${expandedDrawingId}"]`
-        ) as HTMLElement
-
-        if (drawingElement && parentRef.current) {
-          const isVisible = isElementVisible(drawingElement, parentRef.current)
-
-          if (shouldScrollToElement(isVisible)) {
-            scrollToElement(drawingElement, parentRef.current)
-          }
-        }
-      }, 50) // Short delay for DOM update
-
-      prevExpandedIdRef.current = expandedDrawingId
-      return () => clearTimeout(timeoutId)
-    }
-
-    prevExpandedIdRef.current = expandedDrawingId
-  }, [expandedDrawingId])
 
   // Calculate visible rows (drawings + expanded components)
   const visibleRows = useMemo<VirtualRow[]>(() => {
@@ -170,6 +137,15 @@ export const DrawingTable = forwardRef<DrawingTableHandle, DrawingTableProps>(fu
     measureElement: (element) => element.getBoundingClientRect().height,
     overscan: isMobile ? 5 : 10,
   })
+
+  // Anchor the tapped drawing row in place across expansion changes
+  // (deep links still scroll into view) — see useExpansionAnchor
+  const captureAnchor = useExpansionAnchor(parentRef, expandedDrawingId, visibleRows, virtualizer)
+
+  const handleToggleDrawing = (drawingId: string) => {
+    captureAnchor(drawingId)
+    onToggleDrawing(drawingId)
+  }
 
   // Expose scroll method to parent via ref
   useImperativeHandle(ref, () => ({
@@ -246,7 +222,7 @@ export const DrawingTable = forwardRef<DrawingTableHandle, DrawingTableProps>(fu
                   <DrawingRow
                     drawing={row.data}
                     isExpanded={isExpanded}
-                    onToggle={() => onToggleDrawing(row.data.id)}
+                    onToggle={() => handleToggleDrawing(row.data.id)}
                     selectionMode={selectionMode}
                     isSelected={selectedDrawingIds.has(row.data.id)}
                     onSelect={onToggleSelection}

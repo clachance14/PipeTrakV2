@@ -55,6 +55,7 @@ export function useNeedsReview(
       if (error) throw error;
       return data || [];
     },
+    enabled: !!projectId,
     staleTime: 1 * 60 * 1000, // 1 minute (review queue changes frequently)
   });
 }

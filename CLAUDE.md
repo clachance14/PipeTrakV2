@@ -76,6 +76,7 @@ npm run test:ui          # Vitest UI
 tsc -b                   # Type check
 npm run lint             # Lint
 ./db-push.sh             # Push migrations
+bash scripts/qa/mobile-update-flow.sh  # "run mobile QA" — headless field-update-path suite (needs dev server)
 ```
 
 ---

@@ -234,4 +234,85 @@ describe('MilestoneCheckbox', () => {
     const container = screen.getByRole('checkbox').closest('div')
     expect(container).toHaveClass('opacity-50')
   })
+
+  describe('mobile touch container', () => {
+    // Regression (2026-06-10 mobile audit): a tap on the inner checkbox fired
+    // BOTH the container onClick and the checkbox onCheckedChange — two
+    // identical RPCs per tap and double milestone-history entries.
+
+    it('fires onChange exactly once when the inner checkbox is tapped', async () => {
+      const handleChange = vi.fn()
+      const user = userEvent.setup()
+      render(
+        <MilestoneCheckbox
+          milestone={mockMilestone}
+          checked={false}
+          onChange={handleChange}
+          disabled={false}
+          isMobile
+        />
+      )
+
+      await user.click(screen.getByRole('checkbox'))
+
+      expect(handleChange).toHaveBeenCalledTimes(1)
+      expect(handleChange).toHaveBeenCalledWith(true)
+    })
+
+    it('fires onChange exactly once when the container (label area) is tapped', async () => {
+      const handleChange = vi.fn()
+      const user = userEvent.setup()
+      render(
+        <MilestoneCheckbox
+          milestone={mockMilestone}
+          checked={false}
+          onChange={handleChange}
+          disabled={false}
+          isMobile
+        />
+      )
+
+      await user.click(screen.getByText('Receive'))
+
+      expect(handleChange).toHaveBeenCalledTimes(1)
+      expect(handleChange).toHaveBeenCalledWith(true)
+    })
+
+    it('fires onChange(false) once when tapped while checked', async () => {
+      const handleChange = vi.fn()
+      const user = userEvent.setup()
+      render(
+        <MilestoneCheckbox
+          milestone={mockMilestone}
+          checked={true}
+          onChange={handleChange}
+          disabled={false}
+          isMobile
+        />
+      )
+
+      await user.click(screen.getByRole('checkbox'))
+
+      expect(handleChange).toHaveBeenCalledTimes(1)
+      expect(handleChange).toHaveBeenCalledWith(false)
+    })
+
+    it('does not fire onChange when disabled', async () => {
+      const handleChange = vi.fn()
+      const user = userEvent.setup()
+      render(
+        <MilestoneCheckbox
+          milestone={mockMilestone}
+          checked={false}
+          onChange={handleChange}
+          disabled={true}
+          isMobile
+        />
+      )
+
+      await user.click(screen.getByText('Receive'))
+
+      expect(handleChange).not.toHaveBeenCalled()
+    })
+  })
 })

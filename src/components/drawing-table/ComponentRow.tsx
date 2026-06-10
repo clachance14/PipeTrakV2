@@ -7,8 +7,6 @@ import { RollbackConfirmationModal } from './RollbackConfirmationModal'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { useMobileDetection } from '@/hooks/useMobileDetection'
-import { useNetworkStatus } from '@/hooks/useNetworkStatus'
-import { useOfflineQueue } from '@/hooks/useOfflineQueue'
 import { useAuth } from '@/contexts/AuthContext'
 import { isDemoUser } from '@/components/demo/DemoModeBanner'
 import { cn } from '@/lib/utils'
@@ -76,8 +74,6 @@ export function ComponentRow({
   onSelectionChange,
 }: ComponentRowProps) {
   const isMobile = useMobileDetection()
-  const isOnline = useNetworkStatus()
-  const { enqueue } = useOfflineQueue()
   const navigate = useNavigate()
   const { user } = useAuth()
   const isDemo = isDemoUser(user?.email)
@@ -121,18 +117,8 @@ export function ComponentRow({
       return
     }
 
-    // Not a rollback - proceed immediately
-    // If offline, enqueue update to localStorage
-    if (!isOnline) {
-      enqueue({
-        component_id: component.id,
-        milestone_name: milestoneName,
-        value,
-        user_id: 'current-user-id' // TODO: Get from auth context
-      })
-      // Still call onMilestoneUpdate for optimistic UI
-    }
-
+    // Not a rollback - proceed immediately. Updates require connectivity:
+    // a failed mutation reverts the optimistic value and shows an error toast.
     onMilestoneUpdate(component.id, milestoneName, value)
   }
 
@@ -140,17 +126,6 @@ export function ComponentRow({
     if (!rollbackPending) return
 
     const { milestoneName, newValue } = rollbackPending
-
-    // If offline, enqueue update to localStorage
-    if (!isOnline) {
-      enqueue({
-        component_id: component.id,
-        milestone_name: milestoneName,
-        value: newValue,
-        user_id: 'current-user-id' // TODO: Get from auth context
-      })
-      // Still call onMilestoneUpdate for optimistic UI
-    }
 
     onMilestoneUpdate(component.id, milestoneName, newValue, reasonData)
     setRollbackPending(null)
