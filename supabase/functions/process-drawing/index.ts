@@ -12,6 +12,7 @@ import type { ProcessDrawingRequest, ProcessingResult, TitleBlockData, BomItem }
 import { extractTitleBlock } from './title-block-reader.ts';
 import { extractBom } from './bom-extractor.ts';
 import { extractSpools } from './spool-extractor.ts';
+import { createSpoolScheduler } from './spool-scheduler.ts';
 import { trackGeminiUsage, GEMINI_FLASH, GEMINI_PRO } from './gemini-client.ts';
 import { mapBomToComponentType, isTrackedItem, applyThreadedPipeOverrides } from './component-mapper.ts';
 import { applyInstrumentFieldOverride, resolveSpecConflict } from './post-processor.ts';
@@ -110,6 +111,7 @@ async function processDrawing(
   let isThreadedPipe = false;
   let bomUsage: { inputTokens: number; outputTokens: number } | null = null;
   let spoolLabels: string[] = [];
+  const spoolScheduler = createSpoolScheduler(() => extractSpools(base64Pdf));
 
   // Call 1: Title block extraction
   const titleBlockResult = await Promise.allSettled([extractTitleBlock(base64Pdf)]);
@@ -126,6 +128,10 @@ async function processDrawing(
       `Title block extraction failed: ${tbResult.reason instanceof Error ? tbResult.reason.message : String(tbResult.reason)}`,
     );
   }
+
+  // Call 3 starts here when the title block already reports spools, so spool
+  // extraction (Flash, ~5-15s) overlaps the BOM call instead of following it.
+  spoolScheduler.startEarly(titleBlock);
 
   // Call 2: BOM extraction with title block context
   const bomResult = await Promise.allSettled([extractBom(base64Pdf, titleBlock)]);
@@ -274,24 +280,23 @@ async function processDrawing(
   }
 
   // ── Conditional spool extraction (Call 3 — Flash) ──────────────
-  const shouldExtractSpools =
-    titleBlock?.has_spools === true ||
-    bomItems.some((item) => /\bspool\b/i.test(item.description ?? ''));
+  // Already running (overlapped with the BOM call) when the title block had
+  // has_spools; started here when the trigger only shows up in BOM descriptions.
+  const spoolOutcome = await spoolScheduler.finish(bomItems);
 
-  if (shouldExtractSpools) {
-    try {
-      const spoolResult = await extractSpools(base64Pdf);
-      spoolLabels = spoolResult.data;
+  if (spoolOutcome) {
+    if (spoolOutcome.status === 'fulfilled') {
+      spoolLabels = spoolOutcome.value.data;
       await trackGeminiUsage(
-        { data: null, inputTokens: spoolResult.inputTokens, outputTokens: spoolResult.outputTokens },
+        { data: null, inputTokens: spoolOutcome.value.inputTokens, outputTokens: spoolOutcome.value.outputTokens },
         'spool_extraction',
         projectId,
         drawingId,
         supabaseAdmin,
         GEMINI_FLASH,
       );
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
+    } else {
+      const msg = spoolOutcome.reason instanceof Error ? spoolOutcome.reason.message : String(spoolOutcome.reason);
       result.errors.push(`Spool extraction failed: ${msg}`);
     }
   }

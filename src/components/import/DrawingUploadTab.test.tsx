@@ -126,7 +126,7 @@ describe('DrawingUploadTab', () => {
   it('cancels the whole job when a page hits a fatal error (retired model 404)', async () => {
     const { pdfjsLib } = await import('@/lib/pdf-worker');
     vi.mocked(pdfjsLib.getDocument).mockReturnValueOnce({
-      promise: Promise.resolve({ numPages: 10, destroy: vi.fn() }),
+      promise: Promise.resolve({ numPages: 25, destroy: vi.fn() }),
     } as unknown as ReturnType<typeof pdfjsLib.getDocument>);
 
     const { supabase } = await import('@/lib/supabase');
@@ -154,8 +154,8 @@ describe('DrawingUploadTab', () => {
       { timeout: 4000 },
     );
 
-    // Job aborted after the first concurrency batch — NOT all 10 pages, and no retry rounds
-    expect(vi.mocked(supabase.functions.invoke).mock.calls.length).toBeLessThanOrEqual(5);
+    // Job aborted after the first concurrency batch — NOT all 25 pages, and no retry rounds
+    expect(vi.mocked(supabase.functions.invoke).mock.calls.length).toBeLessThanOrEqual(10);
 
     // The manifest records the cancellation
     expect(jobUpdate).toHaveBeenCalledWith(expect.objectContaining({ status: 'cancelled' }));
@@ -248,5 +248,43 @@ describe('DrawingUploadTab', () => {
     expect(jobUpdate).toHaveBeenCalledWith(
       expect.objectContaining({ status: 'completed', pages_done: 2 }),
     );
+  });
+
+  it('processes up to 10 pages concurrently', async () => {
+    const { pdfjsLib } = await import('@/lib/pdf-worker');
+    vi.mocked(pdfjsLib.getDocument).mockReturnValueOnce({
+      promise: Promise.resolve({ numPages: 25, destroy: vi.fn() }),
+    } as unknown as ReturnType<typeof pdfjsLib.getDocument>);
+
+    const { supabase } = await import('@/lib/supabase');
+    let inFlight = 0;
+    let maxInFlight = 0;
+    vi.mocked(supabase.functions.invoke).mockImplementation(async () => {
+      inFlight++;
+      maxInFlight = Math.max(maxInFlight, inFlight);
+      await new Promise((r) => setTimeout(r, 10));
+      inFlight--;
+      return {
+        data: { success: true, drawingsProcessed: 1, componentsCreated: 1, bomItemsStored: 1, errors: [] },
+        error: null,
+      } as Awaited<ReturnType<typeof supabase.functions.invoke>>;
+    });
+
+    render(<DrawingUploadTab projectId="test-project" />, { wrapper: createWrapper() });
+
+    const pdf = new File(['%PDF'], 'big.pdf', { type: 'application/pdf' });
+    Object.defineProperty(pdf, 'arrayBuffer', { value: async () => new ArrayBuffer(8) });
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+    await userEvent.upload(input, pdf);
+
+    await waitFor(
+      () => {
+        expect(screen.getByText(/25 pages, 25 components created/i)).toBeInTheDocument();
+      },
+      { timeout: 4000 },
+    );
+
+    expect(vi.mocked(supabase.functions.invoke)).toHaveBeenCalledTimes(25);
+    expect(maxInFlight).toBe(10);
   });
 });

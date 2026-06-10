@@ -117,4 +117,29 @@ describe('useResumeImportJob', () => {
     // Not marked completed — still resumable
     expect(jobUpdate).not.toHaveBeenCalledWith(expect.objectContaining({ status: 'completed' }));
   });
+
+  it('re-dispatches up to 5 pages concurrently', async () => {
+    // Nothing attempted yet — all 12 pages are resume targets
+    drawingsEq2.mockResolvedValue({ data: [], error: null });
+
+    let inFlight = 0;
+    let maxInFlight = 0;
+    invoke.mockImplementation(async () => {
+      inFlight++;
+      maxInFlight = Math.max(maxInFlight, inFlight);
+      await new Promise((r) => setTimeout(r, 10));
+      inFlight--;
+      return {
+        data: { success: true, drawingsProcessed: 1, componentsCreated: 0, bomItemsStored: 0, errors: [] },
+        error: null,
+      };
+    });
+
+    const bigJob: ImportJob = { ...JOB, total_pages: 12, pages_done: 0 };
+    const { result } = renderHook(() => useResumeImportJob(), { wrapper: createWrapper() });
+    await result.current.mutateAsync(bigJob);
+
+    expect(invoke).toHaveBeenCalledTimes(12);
+    expect(maxInFlight).toBe(5);
+  });
 });

@@ -92,8 +92,8 @@ export interface ResumeSummary {
 }
 
 /** Max concurrent page re-dispatches during a resume (gentler than the
- *  initial import's 5 — resumes often follow rate-limit trouble). */
-const RESUME_CONCURRENCY = 3;
+ *  initial import's 10 — resumes often follow rate-limit trouble). */
+const RESUME_CONCURRENCY = 5;
 
 /**
  * Resume a stranded import job: diff the job's expected pages against the

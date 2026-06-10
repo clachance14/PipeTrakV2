@@ -18,7 +18,7 @@ import { isFatalProcessingError } from '@/lib/fatalProcessingError';
 import { Button } from '@/components/ui/button';
 
 /** Max concurrent edge function calls for drawing processing */
-const PROCESSING_CONCURRENCY = 5;
+const PROCESSING_CONCURRENCY = 10;
 /** Max automatic retries for failed pages */
 const MAX_PAGE_RETRIES = 2;
 /** Delay (ms) before each retry round to avoid rate limits */
