@@ -133,8 +133,15 @@ export const DrawingTable = forwardRef<DrawingTableHandle, DrawingTableProps>(fu
       }
       return 60 // fallback
     },
-    // Dynamically measure actual row heights to accommodate flex-wrap milestone layouts
-    measureElement: (element) => element.getBoundingClientRect().height,
+    // Dynamically measure actual row heights to accommodate flex-wrap milestone
+    // layouts. We rely on react-virtual's DEFAULT measureElement (rounded
+    // offsetHeight / borderBoxSize) rather than a raw getBoundingClientRect().height
+    // override: the unrounded subpixel float wobbles by fractions of a pixel
+    // between re-renders on HiDPI/zoomed displays, and react-virtual applies a
+    // scrollTop correction for every above-anchor row whose measured size changes
+    // — so rapid milestone updates accumulated those fractional corrections into
+    // visible up/down scroll drift. Rounding swallows the subpixel noise while
+    // still measuring genuine wrapped-row height changes.
     overscan: isMobile ? 5 : 10,
   })
 
